@@ -1,3 +1,8 @@
+import type {
+  Run as BrowserRun,
+  Target as BrowserTarget,
+  SavedDestination,
+} from "./browser-automation/model";
 import Dexie, { type EntityTable } from "dexie";
 export const id = () =>
   globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
@@ -207,6 +212,9 @@ export interface Setting extends Row {
   overdue: boolean;
 }
 class Database extends Dexie {
+  browserDestinations!: EntityTable<SavedDestination, "id">;
+  browserRuns!: EntityTable<BrowserRun, "id">;
+  browserTargets!: EntityTable<BrowserTarget, "id">;
   workspaces!: EntityTable<Workspace, "id">;
   profiles!: EntityTable<Profile, "id">;
   connectedAccounts!: EntityTable<Account, "id">;
@@ -246,6 +254,15 @@ class Database extends Dexie {
       activityLogs: "id,ws",
       opportunities: "id,ws",
       settings: "id,ws",
+    });
+    this.version(2).stores({
+      contentVersions: "id,ws,draft,at",
+      calendarEvents: "id,ws,date",
+    });
+    this.version(3).stores({
+      browserDestinations: "id,ws",
+      browserRuns: "id,ws,status",
+      browserTargets: "id,ws,run,state",
     });
   }
 }

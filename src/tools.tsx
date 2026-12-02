@@ -1593,6 +1593,11 @@ export function MediaLibrary() {
           close={() => setRemove(undefined)}
           run={async () => {
             const referenced = await Promise.all([
+              db.browserRuns
+                .where("ws")
+                .equals(ws)
+                .filter((run) => run.image === remove.id)
+                .count(),
               db.drafts
                 .where("ws")
                 .equals(ws)

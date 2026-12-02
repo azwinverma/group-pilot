@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import {
+  BrowserAutomation,
+  BrowserAutomationBoundary,
+} from "./browser-automation/screen";
+import { startBrowserQueue } from "./browser-automation/queue";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -65,26 +70,38 @@ import {
   Upload,
   upload,
 } from "./ui";
-import { Dashboard, Accounts, Communities } from "./workspace";
-import { Campaigns, Wizard, Automation } from "./campaigns";
-import {
-  Analytics,
-  Calendar,
-  ContentStudio,
-  Intelligence,
-  Templates,
-  MediaLibrary,
-  Brands,
-  DesignStudio,
-  MarketingTools,
-  Opportunities,
-  Settings,
-  ActivityLogs,
-} from "./tools";
 import "@fontsource-variable/inter";
 import "@fontsource/noto-sans-devanagari/400.css";
 import "./style.css";
 
+const workspace = <K extends keyof typeof import("./workspace")>(key: K) =>
+  lazy(() =>
+    import("./workspace").then((module) => ({ default: module[key] })),
+  );
+const campaigns = <K extends "Campaigns" | "Wizard" | "Automation">(key: K) =>
+  lazy(() =>
+    import("./campaigns").then((module) => ({ default: module[key] })),
+  );
+const tools = <K extends keyof typeof import("./tools")>(key: K) =>
+  lazy(() => import("./tools").then((module) => ({ default: module[key] })));
+const Dashboard = workspace("Dashboard"),
+  Accounts = workspace("Accounts"),
+  Communities = workspace("Communities");
+const Campaigns = campaigns("Campaigns"),
+  Wizard = campaigns("Wizard"),
+  Automation = campaigns("Automation");
+const Analytics = tools("Analytics"),
+  Calendar = tools("Calendar"),
+  ContentStudio = tools("ContentStudio"),
+  Intelligence = tools("Intelligence"),
+  Templates = tools("Templates"),
+  MediaLibrary = tools("MediaLibrary"),
+  Brands = tools("Brands"),
+  DesignStudio = tools("DesignStudio"),
+  MarketingTools = tools("MarketingTools"),
+  Opportunities = tools("Opportunities"),
+  Settings = tools("Settings"),
+  ActivityLogs = tools("ActivityLogs");
 const nav = [
   [
     "Workspace",
@@ -95,6 +112,7 @@ const nav = [
       ["communities", "Communities", Users],
       ["campaigns", "Campaigns", Send],
       ["automation", "Automation Center", Workflow],
+      ["browser-automation", "Browser Automation", Workflow],
       ["calendar", "Calendar", CalendarDays],
     ],
   ],
@@ -571,7 +589,15 @@ function Shell() {
           </div>
         </header>
         <main key={ws} className="page">
-          <Outlet />
+          <Suspense
+            fallback={
+              <Card>
+                <p role="status">Loading workspace…</p>
+              </Card>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
       {panel === "search" && (
@@ -687,6 +713,7 @@ function App() {
     const timer = startEngine();
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => startBrowserQueue(), []);
   return (
     <BrowserRouter>
       <Routes>
@@ -703,6 +730,12 @@ function App() {
               ["campaigns", <Campaigns />],
               ["new", <Wizard />],
               ["automation", <Automation />],
+              [
+                "browser-automation",
+                <BrowserAutomationBoundary>
+                  <BrowserAutomation />
+                </BrowserAutomationBoundary>,
+              ],
               ["calendar", <Calendar />],
               ["content", <ContentStudio />],
               ["ai", <Intelligence />],

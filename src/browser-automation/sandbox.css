@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+  background: light-dark(#f8fafc, #0b1020);
+  color: light-dark(#111827, #eee);
+}
+main {
+  width: min(680px, calc(100% - 36px));
+  margin: 36px auto;
+}
+section {
+  padding: 20px;
+  border: 1px solid #64748b66;
+  border-radius: 14px;
+  background: light-dark(white, #121a2e);
+}
+.badge {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  color: light-dark(#4338ca, #c4b5fd);
+}
+button {
+  background: #4f46e5;
+  color: white;
+  border: 0;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+}
+form,
+label,
+nav {
+  display: grid;
+  gap: 10px;
+}
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  font: inherit;
+}
+a {
+  color: light-dark(#4338ca, #c4b5fd);
+}

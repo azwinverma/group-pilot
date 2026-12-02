@@ -1,0 +1,114 @@
+export const moderationChannel = "grouppilot-sandbox-moderation-v1";
+export const communities = {
+  garden: { name: "Community Garden", outcome: "PUBLISHED" },
+  makers: { name: "Makers Circle", outcome: "AWAITING_APPROVAL" },
+  bulletin: { name: "Restricted Bulletin", outcome: "FAILED" },
+} as const;
+export type CommunityKey = keyof typeof communities;
+export const states = [
+  "QUEUED",
+  "VALIDATING",
+  "CONNECTING_BROWSER",
+  "CHECKING_AUTHORIZATION",
+  "PREPARING_CONTENT",
+  "AWAITING_USER_ACTION",
+  "PROCESSING",
+  "SUBMITTED",
+  "AWAITING_APPROVAL",
+  "PUBLISHED",
+  "FAILED",
+  "UNSUPPORTED",
+  "CANCELLED",
+] as const;
+export type State = (typeof states)[number];
+export type Classification =
+  | "INPUT"
+  | "AUTHORIZATION"
+  | "BROWSER"
+  | "VERIFICATION"
+  | "REJECTED"
+  | "UNSUPPORTED";
+export interface Destination {
+  kind: "sandbox" | "facebook" | "unsupported";
+  url: string;
+  name: string;
+  community?: CommunityKey;
+}
+export interface SavedDestination extends Destination {
+  id: string;
+  ws: string;
+  selected: boolean;
+}
+export interface Run {
+  id: string;
+  ws: string;
+  name: string;
+  text: string;
+  image?: string;
+  created: number;
+  status: "running" | "paused" | "stopped" | "complete";
+}
+export interface Entry {
+  at: number;
+  state: State;
+  detail: string;
+}
+export interface Target extends Destination {
+  id: string;
+  ws: string;
+  run: string;
+  state: State;
+  history: Entry[];
+  started?: number;
+  finished?: number;
+  error?: Classification;
+  receipt?: string;
+  userReported?: boolean;
+}
+export const done = (state: State) =>
+  [
+    "AWAITING_APPROVAL",
+    "PUBLISHED",
+    "FAILED",
+    "UNSUPPORTED",
+    "CANCELLED",
+  ].includes(state);
+export const keyPattern = /^[a-zA-Z0-9_-]{8,100}$/;
+export const sandboxUrl = (origin: string, group?: CommunityKey) =>
+  origin + "/sandbox.html" + (group ? "?community=" + group : "");
+export function destination(value: string, origin: string): Destination {
+  const url = new URL(value.trim());
+  if (
+    !["https:", "http:"].includes(url.protocol) ||
+    url.username ||
+    url.password
+  )
+    throw Error("Use an HTTP or HTTPS URL without embedded credentials.");
+  if (url.origin === origin && url.pathname === "/sandbox.html") {
+    const key = url.searchParams.get("community") as CommunityKey | null;
+    if (!key || !Object.hasOwn(communities, key))
+      throw Error("Choose one of the listed sandbox communities.");
+    return {
+      kind: "sandbox",
+      url: sandboxUrl(origin, key),
+      name: communities[key].name,
+      community: key,
+    };
+  }
+  const match = url.pathname.match(/^\/groups\/([\w.-]+)\/?$/);
+  if (
+    url.protocol === "https:" &&
+    ["facebook.com", "www.facebook.com", "m.facebook.com"].includes(
+      url.hostname,
+    ) &&
+    !url.port &&
+    match
+  ) {
+    return {
+      kind: "facebook",
+      url: "https://www.facebook.com/groups/" + match[1] + "/",
+      name: match[1],
+    };
+  }
+  return { kind: "unsupported", url: url.href, name: url.hostname };
+}

@@ -10,7 +10,9 @@
     "lint": "prettier --check src tests vite.config.ts tsconfig.json vercel.json",
     "test": "node --import tsx --test tests/*.test.ts",
     "preview": "vite preview",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "build:companion": "node scripts/build-companion.mjs",
+    "test:automation": "node --import tsx tests/automation-e2e.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1",
