@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
+import { unzipSync } from "fflate";
 import { executeSandbox } from "../src/browser-automation/adapter.ts";
 
 const origin = process.env.GP_AUTOMATION_ORIGIN ?? "http://localhost:5188";
@@ -185,9 +186,18 @@ try {
     .waitFor();
   await app.getByLabel("Execution mode").selectOption("Live handoff");
   await app.getByLabel("Campaign name").fill("Facebook handoff QA");
+  await app.getByLabel("Drop an image or browse files").setInputFiles({
+    name: "second.png",
+    mimeType: file.type,
+    buffer: Buffer.from(png, "base64"),
+  });
+  await app
+    .getByRole("img", { name: "Browser campaign attachment 2", exact: true })
+    .waitFor();
+
   await button("Start browser campaign").click();
   const handoff = app.getByRole("link", {
-    name: "Open Facebook group",
+    name: "Prepare and open Facebook",
     exact: true,
   });
   await handoff.waitFor();
@@ -195,6 +205,37 @@ try {
     await handoff.getAttribute("href"),
     "https://www.facebook.com/groups/gp-test-group/",
   );
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+    origin,
+  });
+  await context.route(
+    "https://www.facebook.com/groups/gp-test-group/",
+    (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<h1>Controlled Facebook handoff destination</h1>",
+      }),
+  );
+  const opening = app.waitForEvent("popup");
+  const attachment = app.waitForEvent("download");
+  await handoff.click();
+  const opened = await opening;
+  await opened
+    .getByRole("heading", { name: "Controlled Facebook handoff destination" })
+    .waitFor();
+  const archive = await attachment;
+  assert.equal(archive.suggestedFilename(), "Facebook handoff QA-images.zip");
+  assert.deepEqual(
+    Object.keys(
+      unzipSync(new Uint8Array(await readFile(await archive.path()))),
+    ),
+    ["01-garden.png", "02-second.png"],
+  );
+  await app
+    .getByText(/Description copied.*Attachment download requested/)
+    .first()
+    .waitFor();
+  await opened.close();
   await button("Record manual publication").click();
   await app
     .getByText(/User reports publishing in Facebook/)

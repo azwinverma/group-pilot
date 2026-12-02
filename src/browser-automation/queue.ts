@@ -148,6 +148,9 @@ export async function launchBrowserRun(
       await db.browserTargets.bulkAdd(
         destinations.map((item) => ({
           ...item,
+          name:
+            saved.find((destination) => destination.url === item.url)?.name ??
+            item.name,
           id: id(),
           ws,
           run: key,

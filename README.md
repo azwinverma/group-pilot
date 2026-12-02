@@ -132,3 +132,5 @@ To use a redirect in place of the JavaScript SDK pop-up, add the rotated Meta Ap
 `https://group-pilot-al.vercel.app/api/facebook?action=callback`
 
 The default login origin is `https://group-pilot-al.vercel.app`. Set `FACEBOOK_LOGIN_ORIGIN` to the exact HTTPS origin for another deployment. Redeploy after setting the environment variables. The **Continue to Facebook** button appears when the server confirms configuration. The function exchanges the authorization code for a token, checks the public profile, and returns a short-lived signed session cookie. The tokens stay within that server request.
+
+For a real Facebook group, **Prepare and open Facebook** copies the description, requests one download for the image or attachment ZIP, and opens the exact group in a new tab. Paste the description, attach the images, and publish in Facebook. Individual copy and download buttons remain available if the browser blocks a permission.

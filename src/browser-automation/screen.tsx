@@ -1,3 +1,4 @@
+import { prepareHandoff } from "./handoff";
 import { useBrowserDraft } from "./draft";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Clock, Plug, Send, ShieldCheck } from "lucide-react";
@@ -746,6 +747,20 @@ export function BrowserAutomation() {
                     )}
                     {target.state === "AWAITING_USER_ACTION" && (
                       <div className="actions">
+                        <a
+                          className="button"
+                          href={target.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() =>
+                            void action(
+                              () => prepareHandoff(run, target),
+                              "Post prepared. Review and publish in Facebook.",
+                            )
+                          }
+                        >
+                          Prepare and open Facebook
+                        </a>
                         <Button
                           className="secondary"
                           onClick={() =>
@@ -775,14 +790,7 @@ export function BrowserAutomation() {
                               : "Download image " + (index + 1)}
                           </Button>
                         ))}
-                        <a
-                          className="button secondary"
-                          href={target.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Open Facebook group
-                        </a>
+
                         <Button
                           className="secondary"
                           onClick={() =>
