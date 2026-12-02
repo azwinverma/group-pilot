@@ -20,8 +20,6 @@ chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
     version: 1,
     browser: "Chrome",
     facebook: "manual",
+    extensionVersion: chrome.runtime.getManifest().version,
   });
-});
-chrome.action.onClicked.addListener(() => {
-  void chrome.tabs.create({ url: approvedOrigin + "/app/browser-automation" });
 });

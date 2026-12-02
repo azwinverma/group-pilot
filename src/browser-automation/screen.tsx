@@ -1,3 +1,4 @@
+import { useBrowserDraft } from "./draft";
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Clock, Plug, Send, ShieldCheck } from "lucide-react";
 import { db } from "../data";
@@ -12,6 +13,8 @@ import {
   download,
   Empty,
   Field,
+  Modal,
+  Select,
   Pill,
   Title,
   Upload,
@@ -21,9 +24,10 @@ import {
 } from "../ui";
 import {
   communities,
-  destination,
+  type SavedDestination,
   done,
   sandboxUrl,
+  runImages,
   type CommunityKey,
 } from "./model";
 import {
@@ -32,7 +36,8 @@ import {
   launchBrowserRun,
   recordFacebookHandoff,
 } from "./queue";
-import { connectCompanion } from "./companion";
+import { connectCompanion, type CompanionReply } from "./companion";
+import { parseDestinations, relevance } from "./catalog";
 
 export class BrowserAutomationBoundary extends Component<
   { children: ReactNode },
@@ -70,21 +75,54 @@ export function BrowserAutomation() {
     .sort((a, b) => b.created - a.created);
   const all = useRows(db.browserTargets);
   const destinations = useRows(db.browserDestinations);
+  const [mode, setMode] = useState("Sandbox");
   const selected = destinations
-    .filter((item) => item.selected)
+    .filter(
+      (item) =>
+        item.selected &&
+        item.enabled !== false &&
+        (mode === "Sandbox"
+          ? item.kind === "sandbox"
+          : item.kind !== "sandbox"),
+    )
     .map((item) => item.url);
   const [urls, setUrls] = useState("");
-  const [name, setName] = useState(""),
-    [text, setText] = useState(""),
-    [image, setImage] = useState<string>(),
-    [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("All destinations");
+  const [editing, setEditing] = useState<SavedDestination>();
+  const { draft, change, ready } = useBrowserDraft(ws);
+  const { name, text, images, schedule, tags } = draft;
+  const shown = destinations.filter(
+    (item) =>
+      [item.name, item.url, item.category, item.tags]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()) &&
+      (filter === "All destinations" ||
+        (filter === "Favorites" && item.favorite) ||
+        (filter === "Facebook groups" && item.kind === "facebook") ||
+        (filter === "Test sandbox" && item.kind === "sandbox")),
+  );
+
+  const [busy, setBusy] = useState(false);
   const [runId, setRunId] = useState(""),
     [stop, setStop] = useState(false),
     [clock, setClock] = useState(Date.now());
   const [extensionId, setExtensionId] = useState(
     () => localStorage.getItem("gp-browser-companion") ?? "",
   );
-  const [connected, setConnected] = useState(false);
+  const [companion, setCompanion] = useState<CompanionReply>();
+  const connected = Boolean(companion);
+  useEffect(() => {
+    if (!companion) return;
+    const timer = setInterval(() => {
+      void connectCompanion(extensionId.trim()).catch(() =>
+        setCompanion(undefined),
+      );
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [companion, extensionId]);
   const run = runs.find((item) => item.id === runId) ?? runs[0];
   const targets = all.filter((target) => target.run === run?.id);
   const settled = targets.filter((target) => done(target.state)).length;
@@ -105,20 +143,16 @@ export function BrowserAutomation() {
   }, []);
   const importUrls = (input: string) =>
     void action(async () => {
-      const lines = input
-        .split(/[\n,]+/)
-        .map((value) => value.trim())
-        .filter(Boolean);
-      if (!lines.length) throw Error("Enter one or more destination URLs.");
-      const parsed = lines.map((line) => destination(line, location.origin));
-      await db.browserDestinations.bulkPut(
-        parsed.map((item) => ({
-          ...item,
-          id: ws + "|" + item.url,
-          ws,
-          selected: true,
-        })),
-      );
+      const parsed = parseDestinations(input, location.origin);
+      await db.transaction("rw", db.browserDestinations, async () => {
+        for (const item of parsed) {
+          const key = ws + "|" + item.url;
+          const previous = await db.browserDestinations.get(key);
+          await db.browserDestinations.put(
+            previous ?? { ...item, id: key, ws, selected: true },
+          );
+        }
+      });
       setUrls((current) => (current === input ? "" : current));
     }, "Destinations added");
   const launch = () =>
@@ -132,7 +166,13 @@ export function BrowserAutomation() {
         setRunId(
           await launchBrowserRun(
             ws,
-            { name, text, image },
+            {
+              name,
+              text,
+              images,
+              tags,
+              scheduled: schedule ? new Date(schedule).getTime() : undefined,
+            },
             selected,
             location.origin,
           ),
@@ -189,47 +229,94 @@ export function BrowserAutomation() {
       <div className="grid two">
         <Card className="form">
           <h2>Campaign content</h2>
+          <Field label="Execution mode">
+            <Select
+              items={["Sandbox", "Live handoff"]}
+              value={mode}
+              onChange={(event) => setMode(event.target.value)}
+            />
+          </Field>
+          <p>
+            {mode === "Sandbox"
+              ? "Submit and verify posts within the fictional test communities."
+              : "Prepare content for real groups and publish yourself in Facebook."}
+          </p>
           <Field label="Campaign name">
             <input
               maxLength={120}
+              disabled={!ready}
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => change({ name: event.target.value })}
               placeholder="Community announcement"
             />
           </Field>
           <Field label="Description">
             <textarea
+              aria-label="Description"
               rows={5}
               maxLength={6000}
+              disabled={!ready}
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => change({ text: event.target.value })}
               placeholder="Write your post…"
             />
           </Field>
           <Upload
             onFile={(file) =>
-              void action(
-                async () =>
-                  setImage(await upload(ws, file, "Browser campaigns")),
-                "Image attached",
-              )
+              void action(async () => {
+                if (images.length >= 8)
+                  throw Error("Attach up to eight images.");
+                const image = await upload(ws, file, "Browser campaigns");
+                change((current) => ({
+                  images: [...current.images, image].slice(0, 8),
+                }));
+              }, "Image attached")
             }
           />
-          {image && (
-            <>
-              <div className="post">
-                <AssetImage asset={image} alt="Browser campaign attachment" />
-              </div>
-              <Button className="secondary" onClick={() => setImage(undefined)}>
+          {images.map((image, index) => (
+            <div className="post" key={image}>
+              <AssetImage
+                asset={image}
+                alt={
+                  index === 0
+                    ? "Browser campaign attachment"
+                    : "Browser campaign attachment " + (index + 1)
+                }
+              />
+              <Button
+                className="secondary"
+                onClick={() =>
+                  change((current) => ({
+                    images: current.images.filter((item) => item !== image),
+                  }))
+                }
+              >
                 Remove attachment
               </Button>
-            </>
-          )}
+            </div>
+          ))}
+          <Field label="Campaign tags (optional)">
+            <input
+              maxLength={180}
+              value={tags}
+              onChange={(event) => change({ tags: event.target.value })}
+            />
+          </Field>
+          <Field label="Start later (optional)">
+            <input
+              type="datetime-local"
+              value={schedule}
+              onChange={(event) => change({ schedule: event.target.value })}
+            />
+          </Field>
           <Button
-            disabled={busy || !selected.length || !name.trim() || !text.trim()}
+            disabled={
+              !ready || busy || !selected.length || !name.trim() || !text.trim()
+            }
             onClick={launch}
           >
-            <Send size={16} /> Start browser campaign
+            <Send size={16} />{" "}
+            {schedule ? "Schedule browser campaign" : "Start browser campaign"}
           </Button>
         </Card>
         <Card className="form">
@@ -265,7 +352,7 @@ export function BrowserAutomation() {
               <input
                 aria-label="Import URL file"
                 type="file"
-                accept=".txt,.csv,text/plain,text/csv"
+                accept=".txt,.csv,.json,text/plain,text/csv,application/json"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (file)
@@ -279,12 +366,97 @@ export function BrowserAutomation() {
               />
             </label>
           </div>
-          {destinations.map((item) => (
+          {destinations.length > 0 && (
+            <>
+              <div className="filters">
+                <input
+                  aria-label="Search destinations"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search names, URLs, categories, or tags"
+                />
+                <Select
+                  aria-label="Filter destinations"
+                  items={[
+                    "All destinations",
+                    "Favorites",
+                    "Facebook groups",
+                    "Test sandbox",
+                  ]}
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                />
+              </div>
+              <div className="actions">
+                <Button
+                  className="secondary"
+                  onClick={() =>
+                    download(
+                      "destinations.json",
+                      JSON.stringify(destinations, null, 2),
+                    )
+                  }
+                >
+                  Export destination JSON
+                </Button>
+                <Button
+                  className="secondary"
+                  onClick={() =>
+                    download(
+                      "destinations.csv",
+                      csv(
+                        destinations.map((item) => ({
+                          url: item.url,
+                          name: item.name,
+                          category: item.category,
+                          tags: item.tags,
+                          notes: item.notes,
+                          rules: item.rules,
+                        })),
+                      ),
+                      "text/csv",
+                    )
+                  }
+                >
+                  Export destination CSV
+                </Button>
+                <Button
+                  className="secondary"
+                  disabled={!text.trim()}
+                  onClick={() =>
+                    void action(async () => {
+                      const matches = destinations.filter(
+                        (item) =>
+                          item.enabled !== false &&
+                          relevance(item, text).score > 0,
+                      );
+                      if (!matches.length)
+                        throw Error(
+                          "No destinations match the current content.",
+                        );
+                      await db.browserDestinations.bulkPut(
+                        destinations.map((item) => ({
+                          ...item,
+                          selected: matches.some(
+                            (match) => match.id === item.id,
+                          ),
+                        })),
+                      );
+                    })
+                  }
+                >
+                  Select matching destinations
+                </Button>
+              </div>
+            </>
+          )}
+          {shown.map((item) => (
             <div className="list-row" key={item.url}>
               <label className="check">
                 <input
                   type="checkbox"
-                  checked={selected.includes(item.url)}
+                  disabled={item.enabled === false}
+                  checked={item.selected && item.enabled !== false}
                   onChange={(event) =>
                     void action(() =>
                       db.browserDestinations.update(item.id, {
@@ -296,6 +468,17 @@ export function BrowserAutomation() {
                 <span>
                   <strong>{item.name}</strong>
                   <small>{item.url}</small>
+                  {item.category && (
+                    <small>
+                      {item.category} · {item.tags}
+                    </small>
+                  )}
+                  {relevance(item, text).score > 0 && (
+                    <small>
+                      Matches {relevance(item, text).reasons.join(", ")} ·{" "}
+                      {relevance(item, text).score}/100
+                    </small>
+                  )}
                 </span>
               </label>
               <div className="row wrap">
@@ -307,6 +490,9 @@ export function BrowserAutomation() {
                       ? "Manual handoff"
                       : "Unsupported"}
                 </Pill>
+                <Button className="secondary" onClick={() => setEditing(item)}>
+                  {item.enabled === false ? "Disabled · Edit" : "Edit"}
+                </Button>
                 <Button
                   className="secondary"
                   aria-label={"Remove " + item.name}
@@ -343,15 +529,14 @@ export function BrowserAutomation() {
             value={extensionId}
             onChange={(event) => {
               setExtensionId(event.target.value);
-              setConnected(false);
+              setCompanion(undefined);
             }}
           />
           <Button
             className="secondary"
             onClick={() =>
               void action(async () => {
-                await connectCompanion(extensionId.trim());
-                setConnected(true);
+                setCompanion(await connectCompanion(extensionId.trim()));
                 localStorage.setItem(
                   "gp-browser-companion",
                   extensionId.trim(),
@@ -363,6 +548,82 @@ export function BrowserAutomation() {
           </Button>
         </div>
       </Card>
+      {companion && (
+        <Card>
+          <h2>Connection diagnostics</h2>
+          <p>
+            Companion {companion.extensionVersion ?? "1.0.0"} · Chrome ·
+            Protocol {companion.version}
+          </p>
+          <p>
+            Facebook group handoff is available. Facebook account authorization
+            has not been configured.
+          </p>
+          <Button
+            className="secondary"
+            onClick={() => {
+              setCompanion(undefined);
+              localStorage.removeItem("gp-browser-companion");
+              setExtensionId("");
+            }}
+          >
+            Disconnect companion
+          </Button>
+        </Card>
+      )}
+      {editing && (
+        <Modal title="Destination details" close={() => setEditing(undefined)}>
+          <form
+            className="form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void action(async () => {
+                await db.browserDestinations.put(editing);
+                setEditing(undefined);
+              }, "Destination saved");
+            }}
+          >
+            <p>{editing.url}</p>
+            {(["name", "category", "tags", "notes", "rules"] as const).map(
+              (field) => (
+                <Field
+                  key={field}
+                  label={field === "rules" ? "Posting rules" : readable(field)}
+                >
+                  <input
+                    required={field === "name"}
+                    value={editing[field] ?? ""}
+                    onChange={(event) =>
+                      setEditing({ ...editing, [field]: event.target.value })
+                    }
+                  />
+                </Field>
+              ),
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={editing.favorite ?? false}
+                onChange={(event) =>
+                  setEditing({ ...editing, favorite: event.target.checked })
+                }
+              />{" "}
+              Favorite
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={editing.enabled !== false}
+                onChange={(event) =>
+                  setEditing({ ...editing, enabled: event.target.checked })
+                }
+              />{" "}
+              Available for campaigns
+            </label>
+            <Button>Save destination</Button>
+          </form>
+        </Modal>
+      )}
       {!run ? (
         <Card>
           <Empty title="Start a campaign to see live execution" />
@@ -374,6 +635,15 @@ export function BrowserAutomation() {
               <div>
                 <Pill>{readable(run.status)}</Pill>
                 <h2>{run.name}</h2>
+                <small>
+                  {targets.every((target) => target.kind === "sandbox")
+                    ? "Sandbox execution"
+                    : targets.every((target) => target.kind !== "sandbox")
+                      ? "Live handoff"
+                      : "Mixed legacy campaign"}
+                </small>
+                {run.scheduled && <p>Scheduled for {date(run.scheduled)}</p>}
+                {run.tags && <small>{run.tags}</small>}
                 <p>
                   <Clock size={15} />{" "}
                   {elapsed(
@@ -433,7 +703,7 @@ export function BrowserAutomation() {
                   Resume execution
                 </Button>
               )}
-              {["running", "paused"].includes(run.status) && (
+              {["running", "paused", "scheduled"].includes(run.status) && (
                 <Button className="danger" onClick={() => setStop(true)}>
                   Stop execution
                 </Button>
@@ -463,7 +733,12 @@ export function BrowserAutomation() {
                     <small>{target.history.at(-1)?.detail}</small>
                     {target.error && <small>Error class: {target.error}</small>}
                     {target.receipt && (
-                      <small>Verified sandbox receipt: {target.receipt}</small>
+                      <small>
+                        {target.archivedReceipt
+                          ? "Archived test receipt"
+                          : "Verified sandbox receipt"}
+                        : {target.receipt}
+                      </small>
                     )}
                     {target.state === "AWAITING_USER_ACTION" && (
                       <div className="actions">
@@ -478,23 +753,24 @@ export function BrowserAutomation() {
                         >
                           Copy description
                         </Button>
-                        {run.image && (
+                        {runImages(run).map((image, index) => (
                           <Button
+                            key={image}
                             className="secondary"
                             onClick={() =>
                               void action(async () => {
-                                const file = await db.mediaAssets.get(
-                                  run.image!,
-                                );
+                                const file = await db.mediaAssets.get(image);
                                 if (file?.ws !== ws)
                                   throw Error("Image unavailable.");
                                 download(file.name, file.blob);
                               })
                             }
                           >
-                            Download image
+                            {index === 0
+                              ? "Download image"
+                              : "Download image " + (index + 1)}
                           </Button>
-                        )}
+                        ))}
                         <a
                           className="button secondary"
                           href={target.url}
@@ -525,30 +801,32 @@ export function BrowserAutomation() {
                         </Button>
                       </div>
                     )}
-                    {target.state === "AWAITING_APPROVAL" && target.receipt && (
-                      <div className="actions">
-                        <a
-                          className="button secondary"
-                          href={
-                            target.url +
-                            "&receipt=" +
-                            encodeURIComponent(target.receipt)
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Open moderation receipt
-                        </a>
-                        <Button
-                          className="secondary"
-                          onClick={() =>
-                            void action(() => checkSandboxResult(target.id))
-                          }
-                        >
-                          Check approval
-                        </Button>
-                      </div>
-                    )}
+                    {target.state === "AWAITING_APPROVAL" &&
+                      !target.archivedReceipt &&
+                      target.receipt && (
+                        <div className="actions">
+                          <a
+                            className="button secondary"
+                            href={
+                              target.url +
+                              "&receipt=" +
+                              encodeURIComponent(target.receipt)
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open moderation receipt
+                          </a>
+                          <Button
+                            className="secondary"
+                            onClick={() =>
+                              void action(() => checkSandboxResult(target.id))
+                            }
+                          >
+                            Check approval
+                          </Button>
+                        </div>
+                      )}
                   </div>
                   <Pill>
                     {target.userReported

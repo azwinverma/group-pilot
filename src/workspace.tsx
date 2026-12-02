@@ -67,6 +67,9 @@ export function Dashboard() {
     drafts = useRows(db.drafts),
     logs = useRows(db.activityLogs),
     events = useRows(db.calendarEvents);
+  const library = useRows(db.browserDestinations);
+  const browserRuns = useRows(db.browserRuns);
+  const browserTargets = useRows(db.browserTargets);
   const totals = counts(targets);
   const active = campaigns.filter((c) =>
     ["Running", "Paused"].includes(c.status),
@@ -172,6 +175,56 @@ export function Dashboard() {
           );
         })}
       </div>
+      <Card>
+        <div className="row spread wrap">
+          <div>
+            <h2>Browser campaigns</h2>
+            <p>Live Facebook handoffs and controlled sandbox results</p>
+          </div>
+          <LinkButton to="/app/browser-automation" secondary>
+            Open Browser Automation
+          </LinkButton>
+        </div>
+        <div className="grid four metrics">
+          <div>
+            <strong className="big-number">
+              {library.filter((item) => item.kind === "facebook").length}
+            </strong>
+            <small>Facebook groups</small>
+          </div>
+          <div>
+            <strong className="big-number">
+              {
+                browserRuns.filter((run) =>
+                  ["running", "paused", "scheduled"].includes(run.status),
+                ).length
+              }
+            </strong>
+            <small>Active or scheduled</small>
+          </div>
+          <div>
+            <strong className="big-number">
+              {
+                browserTargets.filter(
+                  (target) => target.kind === "facebook" && target.userReported,
+                ).length
+              }
+            </strong>
+            <small>User-reported Facebook posts</small>
+          </div>
+          <div>
+            <strong className="big-number">
+              {
+                browserTargets.filter(
+                  (target) =>
+                    target.kind === "sandbox" && target.state === "PUBLISHED",
+                ).length
+              }
+            </strong>
+            <small>Published in sandbox</small>
+          </div>
+        </div>
+      </Card>
       <div className="grid dashboard-charts">
         <Card>
           <div className="row spread">
@@ -362,6 +415,17 @@ export function Accounts() {
         title="Connected accounts"
         sub="Manage the simulated publishing provider for this workspace."
       />
+      <Card>
+        <h2>Browser companion and Facebook Groups</h2>
+        <p>
+          Check Chrome connectivity and prepare posts for real group URLs
+          through manual handoff. GroupPilot cannot verify a Facebook session
+          from a group URL.
+        </p>
+        <LinkButton to="/app/browser-automation">
+          Open connection center
+        </LinkButton>
+      </Card>
       <Card className="account-card">
         <div className="row spread">
           <span className="social-icon">

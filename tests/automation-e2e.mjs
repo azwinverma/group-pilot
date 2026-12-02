@@ -51,12 +51,16 @@ try {
         }, value);
       else await pick(selector).fill(value);
     },
-    async attach(selector, file) {
-      await pick(selector).setInputFiles({
-        name: file.name,
-        mimeType: file.type,
-        buffer: Buffer.from(await file.blob.arrayBuffer()),
-      });
+    async attach(selector, files) {
+      await pick(selector).setInputFiles(
+        await Promise.all(
+          files.map(async (file) => ({
+            name: file.name,
+            mimeType: file.type,
+            buffer: Buffer.from(await file.blob.arrayBuffer()),
+          })),
+        ),
+      );
     },
     click: (selector) => pick(selector).click(),
     attribute: (selector, name) => pick(selector).getAttribute(name),
@@ -83,7 +87,7 @@ try {
     id: "playwright-garden-0001",
     community: "garden",
     text: "Garden maintenance on Saturday.",
-    file,
+    files: [file],
   };
   const result = await executeSandbox(driver, origin, post, async (state) => {
     stages.push(state);
@@ -157,20 +161,11 @@ try {
   });
   await app.getByRole("img", { name: "Browser campaign attachment" }).waitFor();
   await button("Start browser campaign").click();
-  await app
-    .getByRole("link", { name: "Open Facebook group", exact: true })
-    .waitFor();
   const moderation = app.getByRole("link", {
     name: "Open moderation receipt",
     exact: true,
   });
   await moderation.waitFor();
-  assert.equal(
-    await app
-      .getByRole("link", { name: "Open Facebook group" })
-      .getAttribute("href"),
-    "https://www.facebook.com/groups/gp-test-group/",
-  );
   await app
     .getByText(/matching sandbox receipt confirms the test post/)
     .first()
@@ -188,6 +183,18 @@ try {
     })
     .first()
     .waitFor();
+  await app.getByLabel("Execution mode").selectOption("Live handoff");
+  await app.getByLabel("Campaign name").fill("Facebook handoff QA");
+  await button("Start browser campaign").click();
+  const handoff = app.getByRole("link", {
+    name: "Open Facebook group",
+    exact: true,
+  });
+  await handoff.waitFor();
+  assert.equal(
+    await handoff.getAttribute("href"),
+    "https://www.facebook.com/groups/gp-test-group/",
+  );
   await button("Record manual publication").click();
   await app
     .getByText(/User reports publishing in Facebook/)
@@ -197,7 +204,7 @@ try {
   await button("Download execution JSON").click();
   assert.equal((await pending).suggestedFilename(), "browser-execution.json");
   await app.reload();
-  await app.getByRole("heading", { name: "Browser campaign QA" }).waitFor();
+  await app.getByRole("heading", { name: "Facebook handoff QA" }).waitFor();
   await app.screenshot({ path: join(artifacts, "execution-dashboard.png") });
   const controlledPath = origin + "/sandbox.html";
   const blockSandbox = (route) =>
@@ -226,9 +233,33 @@ try {
   await app.getByText("Stopped", { exact: true }).waitFor();
   await app.getByText("Cancelled", { exact: true }).first().waitFor();
   await app.unroute(controlledPath, blockSandbox);
+  await app.getByRole("link", { name: "Settings", exact: true }).click();
+  const workspaceDownload = app.waitForEvent("download");
+  await button("Export workspace").click();
+  const filePath = await (await workspaceDownload).path();
+  await app.getByLabel("Import workspace").setInputFiles(filePath);
+  await app.getByText("Workspace imported", { exact: true }).first().waitFor();
+  await app
+    .getByRole("link", { name: "Browser Automation", exact: true })
+    .click();
+  await app
+    .getByLabel("Execution campaign")
+    .selectOption({ label: "Browser campaign QA" });
+  await app
+    .getByText(/Archived test receipt/)
+    .first()
+    .waitFor();
+  assert.equal(
+    await app.getByRole("link", { name: "Open moderation receipt" }).count(),
+    0,
+  );
+  assert.equal(
+    await app.getByLabel("Campaign name").inputValue(),
+    "Interrupted browser campaign",
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Playwright sandbox and real dashboard automation passed, including image upload, duplicate protection, moderation, Facebook handoff, companion handshake, pause/resume/stop, and persistence.",
+    "Playwright sandbox and real dashboard automation passed, including image upload, duplicate protection, moderation, Facebook handoff, companion handshake, pause/resume/stop, browser draft recovery, and workspace backup/restore.",
   );
 } finally {
   await context?.close();

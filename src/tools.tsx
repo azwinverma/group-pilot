@@ -1,3 +1,9 @@
+import { normalizeSavedDestination } from "./browser-automation/catalog";
+import {
+  done as browserDone,
+  states as browserStates,
+  type State as BrowserState,
+} from "./browser-automation/model";
 import {
   useEffect,
   useRef,
@@ -1432,7 +1438,9 @@ function MediaTile({
 }
 export function MediaLibrary() {
   const ws = useApp((s) => s.ws),
-    rows = useRows(db.mediaAssets),
+    rows = useRows(db.mediaAssets).filter(
+      (asset) => asset.folder !== "Browser campaign snapshots",
+    ),
     navigate = useNavigate();
   const [query, setQuery] = useState(""),
     [folder, setFolder] = useState("All folders"),
@@ -1596,7 +1604,11 @@ export function MediaLibrary() {
               db.browserRuns
                 .where("ws")
                 .equals(ws)
-                .filter((run) => run.image === remove.id)
+                .filter(
+                  (run) =>
+                    run.image === remove.id ||
+                    Boolean(run.images?.includes(remove.id)),
+                )
                 .count(),
               db.drafts
                 .where("ws")
@@ -2462,6 +2474,10 @@ export function ActivityLogs() {
   );
 }
 const backupTables = [
+  "browserDestinations",
+  "browserDrafts",
+  "browserRuns",
+  "browserTargets",
   "profiles",
   "connectedAccounts",
   "communities",
@@ -2542,6 +2558,8 @@ async function restore(file: File) {
     ws = id(),
     map = new Map<string, string>([[source, ws]]);
   for (const key of backupTables) {
+    if (key.startsWith("browser") && data.tables[key] === undefined)
+      data.tables[key] = [];
     const rows = data.tables[key];
     if (
       !Array.isArray(rows) ||
@@ -2556,6 +2574,7 @@ async function restore(file: File) {
     throw Error("Workspace profile or settings are missing.");
   const refs = [
     "campaign",
+    "run",
     "target",
     "community",
     "brand",
@@ -2571,7 +2590,7 @@ async function restore(file: File) {
           const indexed: Record<string, unknown> = row;
           for (const ref of refs)
             if (typeof raw[ref] === "string") indexed[ref] = map.get(raw[ref]);
-          for (const ref of ["communityIds", "selected"])
+          for (const ref of ["communityIds", "selected", "images", "sources"])
             if (Array.isArray(raw[ref]))
               indexed[ref] = raw[ref]
                 .map((key) => map.get(String(key)))
@@ -2591,6 +2610,77 @@ async function restore(file: File) {
             indexed.status = "Disconnected";
           if (key === "campaigns" && raw.status === "Running")
             indexed.status = "Paused";
+          if (key === "browserDrafts") {
+            if (
+              typeof raw.name !== "string" ||
+              typeof raw.text !== "string" ||
+              typeof raw.tags !== "string" ||
+              typeof raw.schedule !== "string" ||
+              !Array.isArray(raw.images)
+            )
+              throw Error("Invalid browser draft.");
+            row.id = ws;
+          }
+          if (key === "browserRuns") {
+            if (
+              typeof raw.name !== "string" ||
+              typeof raw.text !== "string" ||
+              typeof raw.created !== "number" ||
+              ![
+                "scheduled",
+                "running",
+                "paused",
+                "stopped",
+                "complete",
+              ].includes(String(raw.status))
+            )
+              throw Error("Invalid browser campaign.");
+            if (raw.status === "running" || raw.status === "scheduled")
+              indexed.status = "paused";
+          }
+          if (key === "browserDestinations" || key === "browserTargets") {
+            const safe = normalizeSavedDestination(raw, location.origin);
+            Object.assign(indexed, {
+              ...safe,
+              name: typeof raw.name === "string" ? raw.name : safe.name,
+            });
+            if (key === "browserDestinations") {
+              row.id = ws + "|" + safe.url;
+              indexed.selected = raw.selected === true;
+            } else {
+              if (
+                typeof indexed.run !== "string" ||
+                !browserStates.includes(raw.state as BrowserState) ||
+                !Array.isArray(raw.history) ||
+                raw.history.some(
+                  (entry) =>
+                    !entry ||
+                    typeof entry.at !== "number" ||
+                    typeof entry.detail !== "string" ||
+                    !browserStates.includes(entry.state),
+                )
+              )
+                throw Error("Invalid browser execution history.");
+              if (safe.kind === "sandbox") {
+                indexed.archivedReceipt = Boolean(raw.receipt);
+                if (!browserDone(raw.state as BrowserState)) {
+                  indexed.state = "CANCELLED";
+                  indexed.history = [
+                    ...raw.history,
+                    {
+                      at: now(),
+                      state: "CANCELLED",
+                      detail:
+                        "Interrupted test target archived during import. Create a new campaign to run it again.",
+                    },
+                  ];
+                }
+              } else if (raw.state === "PUBLISHED") {
+                indexed.state = "UNSUPPORTED";
+                indexed.receipt = undefined;
+              }
+            }
+          }
           if (key === "mediaAssets") {
             if (
               typeof raw.blob !== "string" ||
@@ -2626,6 +2716,23 @@ async function restore(file: File) {
         if (Array.isArray(index[k]))
           index[k] = index[k].map((g: unknown) => groupMap.get(g) ?? g);
     }
+  const browserRuns = records.find(([key]) => key === "browserRuns")?.[1] ?? [];
+  const browserTargets =
+    records.find(([key]) => key === "browserTargets")?.[1] ?? [];
+  for (const run of browserRuns) {
+    const current = run as Record<string, unknown>;
+    const targets = browserTargets
+      .map((target) => target as Record<string, unknown>)
+      .filter((target) => target.run === run.id);
+    if (
+      current.status === "paused" &&
+      targets.every((target) => browserDone(target.state as BrowserState))
+    ) {
+      current.status = targets.every((target) => target.state === "CANCELLED")
+        ? "stopped"
+        : "complete";
+    }
+  }
   await db.transaction(
     "rw",
     [db.workspaces, ...backupTables.map((key) => db.table(key))],

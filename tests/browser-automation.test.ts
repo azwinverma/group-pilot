@@ -1,8 +1,13 @@
 import "fake-indexeddb/auto";
+import { parseDestinations } from "../src/browser-automation/catalog";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { blankProfile, createWorkspace, db } from "../src/data";
-import { destination, sandboxUrl } from "../src/browser-automation/model";
+import {
+  destination,
+  sandboxUrl,
+  validTransition,
+} from "../src/browser-automation/model";
 import {
   controlBrowserRun,
   launchBrowserRun,
@@ -56,8 +61,17 @@ test("browser queue persists and recovers reservations, rejects duplicates and c
   const urls = [
     sandboxUrl(origin, "garden"),
     sandboxUrl(origin, "garden"),
-    "https://www.facebook.com/groups/local-makers/",
+    sandboxUrl(origin, "makers"),
   ];
+  await assert.rejects(
+    launchBrowserRun(
+      ws,
+      input,
+      [urls[0], "https://www.facebook.com/groups/local-makers/"],
+      origin,
+    ),
+    /separate campaigns/,
+  );
   const run = await launchBrowserRun(ws, input, urls, origin);
   const targets = () => db.browserTargets.where("run").equals(run).toArray();
   assert.equal((await targets()).length, 2);
@@ -86,4 +100,51 @@ test("browser queue persists and recovers reservations, rejects duplicates and c
     launchBrowserRun(ws, { ...input, image: "missing" }, urls, origin),
     /image from this workspace/,
   );
+});
+
+test("catalog parsing, scheduled campaigns, and immutable attachment snapshots", async () => {
+  const ws = await createWorkspace(blankProfile(""));
+  const [entry] = parseDestinations(
+    'url,name\n"https://m.facebook.com/groups/12345/?ref=share","Example"',
+    origin,
+  );
+  assert.equal(entry.url, "https://www.facebook.com/groups/12345/");
+  assert.equal(
+    parseDestinations(JSON.stringify([{ url: entry.url }, entry.url]), origin)
+      .length,
+    1,
+  );
+  assert.equal(validTransition("SUBMITTED", "PUBLISHED"), true);
+  assert.equal(validTransition("AWAITING_USER_ACTION", "PUBLISHED"), false);
+  await db.mediaAssets.put({
+    id: "original",
+    ws,
+    name: "original.png",
+    folder: "Uploads",
+    created: Date.now(),
+    blob: new Blob(["snapshot"], { type: "image/png" }),
+  });
+  const run = await launchBrowserRun(
+    ws,
+    {
+      name: "Scheduled post",
+      text: "Scheduled fixture",
+      images: ["original"],
+      scheduled: Date.now() + 120000,
+      tags: "QA",
+    },
+    [sandboxUrl(origin, "garden")],
+    origin,
+  );
+  await db.mediaAssets.update("original", {
+    blob: new Blob(["modified"], { type: "image/png" }),
+  });
+  const campaign = await db.browserRuns.get(run);
+  assert.equal(campaign?.status, "scheduled");
+  assert.equal(campaign?.tags, "QA");
+  const stored = await db.mediaAssets.get(campaign!.images![0]);
+  assert.equal(await stored?.blob.text(), "snapshot");
+  await controlBrowserRun(run, "pause");
+  await controlBrowserRun(run, "resume");
+  assert.equal((await db.browserRuns.get(run))?.status, "scheduled");
 });

@@ -1,4 +1,4 @@
-import { db, id, now } from "../data";
+import { db, id, now, record } from "../data";
 import {
   authorizeSandbox,
   ExecutionError,
@@ -12,13 +12,20 @@ import {
   moderationChannel,
   done,
   sandboxUrl,
+  runImages,
+  validTransition,
   type Classification,
   type Run,
   type State,
   type Target,
 } from "./model";
 
-const tables = [db.browserRuns, db.browserTargets];
+const tables = [
+  db.browserRuns,
+  db.browserTargets,
+  db.notifications,
+  db.activityLogs,
+];
 const write = <T>(fn: () => Promise<T>) => db.transaction("rw", tables, fn);
 const stopped = new Error("Execution paused or stopped.");
 const signature = (text: string) =>
@@ -26,7 +33,7 @@ const signature = (text: string) =>
 
 export async function launchBrowserRun(
   ws: string,
-  input: Pick<Run, "name" | "text" | "image">,
+  input: Pick<Run, "name" | "text" | "image" | "images" | "scheduled" | "tags">,
   urls: string[],
   origin: string,
 ) {
@@ -44,25 +51,53 @@ export async function launchBrowserRun(
       }),
     ).values(),
   ];
+  if (
+    destinations.some((item) => item.kind === "sandbox") &&
+    destinations.some((item) => item.kind !== "sandbox")
+  )
+    throw Error(
+      "Launch live destinations and sandbox targets in separate campaigns.",
+    );
   if (!destinations.length || destinations.length > 50)
     throw Error("Choose between 1 and 50 destinations.");
+  if (
+    input.scheduled !== undefined &&
+    (!Number.isFinite(input.scheduled) || input.scheduled <= now())
+  )
+    throw Error("Choose a future schedule.");
   const key = id(),
     created = now();
   await db.transaction(
     "rw",
-    [...tables, db.workspaces, db.mediaAssets],
+    [...tables, db.workspaces, db.mediaAssets, db.browserDestinations],
     async () => {
       if (!(await db.workspaces.get(ws)))
         throw Error("Workspace is unavailable.");
-      if (input.image && (await db.mediaAssets.get(input.image))?.ws !== ws)
+      const sources = [...new Set(runImages(input))];
+      if (sources.length > 8) throw Error("Attach up to eight images.");
+      const media = await db.mediaAssets.bulkGet(sources);
+      if (media.some((asset) => !asset || asset.ws !== ws))
         throw Error("Choose an image from this workspace.");
+      const saved = await db.browserDestinations
+        .where("ws")
+        .equals(ws)
+        .toArray();
+      if (
+        destinations.some((item) =>
+          saved.some((row) => row.url === item.url && row.enabled === false),
+        )
+      )
+        throw Error(
+          "Re-enable the paused destination or remove it from this campaign.",
+        );
       const earlier = await db.browserRuns
         .where("ws")
         .equals(ws)
         .filter(
           (run) =>
             signature(run.text) === signature(text) &&
-            run.image === input.image,
+            JSON.stringify(run.sources ?? runImages(run)) ===
+              JSON.stringify(sources),
         )
         .toArray();
       if (earlier.length) {
@@ -92,14 +127,23 @@ export async function launchBrowserRun(
             "Identical content is already queued, ready, or recorded for a selected destination.",
           );
       }
+      const snapshots = media.flatMap((asset) =>
+        asset
+          ? [{ ...asset, id: id(), folder: "Browser campaign snapshots" }]
+          : [],
+      );
+      await db.mediaAssets.bulkAdd(snapshots);
       await db.browserRuns.add({
         id: key,
         ws,
         name,
         text,
-        image: input.image,
+        images: snapshots.map((asset) => asset.id),
+        sources,
         created,
-        status: "running",
+        scheduled: input.scheduled,
+        tags: input.tags?.trim().slice(0, 180),
+        status: input.scheduled ? "scheduled" : "running",
       });
       await db.browserTargets.bulkAdd(
         destinations.map((item) => ({
@@ -127,6 +171,14 @@ async function update(
   detail: string,
   fields: Partial<Target> = {},
 ) {
+  if (!validTransition(target.state, state))
+    throw Error(
+      "Invalid execution transition from " +
+        target.state +
+        " to " +
+        state +
+        ".",
+    );
   const at = now();
   await db.browserTargets.update(target.id, {
     state,
@@ -142,7 +194,19 @@ async function complete(run: string) {
     .equals(run)
     .filter((target) => !done(target.state))
     .count();
-  if (!remaining) await db.browserRuns.update(run, { status: "complete" });
+  if (!remaining) {
+    const campaign = await db.browserRuns.get(run);
+    if (!campaign || campaign.status === "complete") return;
+    await db.browserRuns.update(run, { status: "complete" });
+    await record(
+      campaign.ws,
+      "Browser campaign finished",
+      campaign.name,
+      run,
+      "browser-campaign",
+      "browser-automation",
+    );
+  }
 }
 async function step(
   key: string,
@@ -184,7 +248,12 @@ export async function controlBrowserRun(
       await db.browserRuns.update(key, { status: "stopped" });
     } else
       await db.browserRuns.update(key, {
-        status: action === "pause" ? "paused" : "running",
+        status:
+          action === "pause"
+            ? "paused"
+            : run.scheduled && run.scheduled > now()
+              ? "scheduled"
+              : "running",
       });
   });
 }
@@ -192,6 +261,7 @@ export async function checkSandboxResult(key: string) {
   const target = await db.browserTargets.get(key);
   if (
     target?.state !== "AWAITING_APPROVAL" ||
+    target.archivedReceipt ||
     !target.receipt ||
     !target.community ||
     target.kind !== "sandbox"
@@ -269,9 +339,9 @@ async function process(run: Run, target: Target, signal: AbortSignal) {
     );
     return;
   }
-  const media = run.image ? await db.mediaAssets.get(run.image) : undefined;
-  if (run.image && media?.ws !== run.ws)
-    throw new ExecutionError("INPUT", "The campaign image is unavailable.");
+  const media = await db.mediaAssets.bulkGet(runImages(run));
+  if (media.some((item) => !item || item.ws !== run.ws))
+    throw new ExecutionError("INPUT", "A campaign attachment is unavailable.");
   const { driver, close } = controlledBrowser(location.origin, signal);
   try {
     const result = await executeSandbox(
@@ -281,9 +351,11 @@ async function process(run: Run, target: Target, signal: AbortSignal) {
         id: target.id,
         community: checked.community!,
         text: run.text,
-        file: media
-          ? { name: media.name, type: media.blob.type, blob: media.blob }
-          : undefined,
+        files: media.flatMap((asset) =>
+          asset
+            ? [{ name: asset.name, type: asset.blob.type, blob: asset.blob }]
+            : [],
+        ),
       },
       note,
     );
@@ -315,6 +387,13 @@ export function startBrowserQueue(
         { ifAvailable: true },
         async (lock) => {
           if (!lock || controller.signal.aborted) return;
+          await write(async () => {
+            await db.browserRuns
+              .where("status")
+              .equals("scheduled")
+              .filter((run) => Boolean(run.scheduled && run.scheduled <= now()))
+              .modify({ status: "running" });
+          });
           const runs = await db.browserRuns
             .where("status")
             .equals("running")

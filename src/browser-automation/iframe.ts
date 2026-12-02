@@ -64,15 +64,21 @@ export function controlledBrowser(
         field.value = text;
         field.dispatchEvent(new Event("input", { bubbles: true }));
       },
-      async attach(selector, file) {
+      async attach(selector, files) {
         const input = (await wait(selector)) as HTMLInputElement;
         const transfer = new DataTransfer();
-        transfer.items.add(
-          new File([file.blob], file.name, { type: file.type }),
-        );
+        for (const file of files)
+          transfer.items.add(
+            new File([file.blob], file.name, { type: file.type }),
+          );
         input.files = transfer.files;
         input.dispatchEvent(new Event("change", { bubbles: true }));
-        if (input.files?.[0]?.size !== file.blob.size)
+        if (
+          input.files?.length !== files.length ||
+          files.some(
+            (file, index) => input.files?.[index]?.size !== file.blob.size,
+          )
+        )
           throw new ExecutionError(
             "VERIFICATION",
             "The sandbox did not receive the selected file.",

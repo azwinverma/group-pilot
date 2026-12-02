@@ -1,8 +1,9 @@
-type Reply = {
+export type CompanionReply = {
   type: "GROUPPILOT_CAPABILITIES";
   version: 1;
   browser: "Chrome";
   facebook: "manual";
+  extensionVersion?: string;
 };
 type Runtime = {
   lastError?: { message?: string };
@@ -12,7 +13,7 @@ type Runtime = {
     callback: (reply: unknown) => void,
   ) => void;
 };
-export function connectCompanion(extensionId: string): Promise<Reply> {
+export function connectCompanion(extensionId: string): Promise<CompanionReply> {
   if (!/^[a-p]{32}$/.test(extensionId))
     return Promise.reject(
       Error("Enter the 32-letter extension ID from chrome://extensions."),
@@ -48,14 +49,14 @@ export function connectCompanion(extensionId: string): Promise<Reply> {
             );
             return;
           }
-          const reply = raw as Partial<Reply> | null;
+          const reply = raw as Partial<CompanionReply> | null;
           if (
             reply?.type === "GROUPPILOT_CAPABILITIES" &&
             reply.version === 1 &&
             reply.browser === "Chrome" &&
             reply.facebook === "manual"
           )
-            resolve(reply as Reply);
+            resolve(reply as CompanionReply);
           else
             reject(
               Error("The companion returned an invalid capability response."),

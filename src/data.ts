@@ -2,6 +2,7 @@ import type {
   Run as BrowserRun,
   Target as BrowserTarget,
   SavedDestination,
+  BrowserDraft,
 } from "./browser-automation/model";
 import Dexie, { type EntityTable } from "dexie";
 export const id = () =>
@@ -212,6 +213,7 @@ export interface Setting extends Row {
   overdue: boolean;
 }
 class Database extends Dexie {
+  browserDrafts!: EntityTable<BrowserDraft, "id">;
   browserDestinations!: EntityTable<SavedDestination, "id">;
   browserRuns!: EntityTable<BrowserRun, "id">;
   browserTargets!: EntityTable<BrowserTarget, "id">;
@@ -264,6 +266,7 @@ class Database extends Dexie {
       browserRuns: "id,ws,status",
       browserTargets: "id,ws,run,state",
     });
+    this.version(4).stores({ browserDrafts: "id,ws" });
   }
 }
 export const db = new Database();

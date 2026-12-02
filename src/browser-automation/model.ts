@@ -38,6 +38,21 @@ export interface SavedDestination extends Destination {
   id: string;
   ws: string;
   selected: boolean;
+  enabled?: boolean;
+  favorite?: boolean;
+  category?: string;
+  tags?: string;
+  notes?: string;
+  rules?: string;
+}
+export interface BrowserDraft {
+  id: string;
+  ws: string;
+  name: string;
+  text: string;
+  images: string[];
+  schedule: string;
+  tags: string;
 }
 export interface Run {
   id: string;
@@ -45,8 +60,12 @@ export interface Run {
   name: string;
   text: string;
   image?: string;
+  images?: string[];
+  sources?: string[];
   created: number;
-  status: "running" | "paused" | "stopped" | "complete";
+  scheduled?: number;
+  tags?: string;
+  status: "scheduled" | "running" | "paused" | "stopped" | "complete";
 }
 export interface Entry {
   at: number;
@@ -64,6 +83,7 @@ export interface Target extends Destination {
   error?: Classification;
   receipt?: string;
   userReported?: boolean;
+  archivedReceipt?: boolean;
 }
 export const done = (state: State) =>
   [
@@ -111,4 +131,25 @@ export function destination(value: string, origin: string): Destination {
     };
   }
   return { kind: "unsupported", url: url.href, name: url.hostname };
+}
+
+export const runImages = (run: Pick<Run, "image" | "images">) =>
+  run.images ?? (run.image ? [run.image] : []);
+
+export function validTransition(from: State, to: State): boolean {
+  if (to === "CANCELLED") return !done(from);
+  if (to === "FAILED") return !done(from) && from !== "AWAITING_USER_ACTION";
+  if (to === "VALIDATING")
+    return !done(from) && from !== "AWAITING_USER_ACTION";
+  const permitted: Partial<Record<State, State[]>> = {
+    VALIDATING: ["CONNECTING_BROWSER", "CHECKING_AUTHORIZATION", "UNSUPPORTED"],
+    CONNECTING_BROWSER: ["CHECKING_AUTHORIZATION"],
+    CHECKING_AUTHORIZATION: ["PREPARING_CONTENT", "AWAITING_USER_ACTION"],
+    PREPARING_CONTENT: ["PROCESSING"],
+    PROCESSING: ["SUBMITTED"],
+    SUBMITTED: ["AWAITING_APPROVAL", "PUBLISHED"],
+    AWAITING_APPROVAL: ["PUBLISHED"],
+    AWAITING_USER_ACTION: ["UNSUPPORTED"],
+  };
+  return permitted[from]?.includes(to) ?? false;
 }

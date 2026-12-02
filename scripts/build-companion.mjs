@@ -12,7 +12,11 @@ if (raw !== url.origin || (!local && (url.protocol !== "https:" || url.port)))
   );
 const dir = "dist-companion";
 await mkdir(dir, { recursive: true });
-await copyFile("companion/worker.js", dir + "/worker.js");
+await Promise.all(
+  ["worker.js", "popup.html", "popup.js", "popup.css"].map((file) =>
+    copyFile("companion/" + file, dir + "/" + file),
+  ),
+);
 await writeFile(
   dir + "/approved-origin.js",
   "export const approvedOrigin = " + JSON.stringify(url.origin) + ";\n",
@@ -23,11 +27,14 @@ await writeFile(
     {
       manifest_version: 3,
       name: "GroupPilot Browser Companion",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
         "Connect the approved GroupPilot deployment with a capability-only browser handshake.",
       background: { service_worker: "worker.js", type: "module" },
-      action: { default_title: "Open GroupPilot Automation" },
+      action: {
+        default_title: "GroupPilot Browser Companion",
+        default_popup: "popup.html",
+      },
       externally_connectable: {
         matches: [url.protocol + "//" + url.hostname + "/*"],
       },

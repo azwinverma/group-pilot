@@ -12,6 +12,7 @@ interface Post {
   community: CommunityKey;
   text: string;
   image?: File;
+  images?: File[];
   outcome: "PUBLISHED" | "AWAITING_APPROVAL" | "FAILED";
   created: number;
 }
@@ -40,7 +41,10 @@ function receipt(post: Post) {
   root.append(outcome);
   const info = document.createElement("p");
   info.textContent =
-    post.text + (post.image ? " · Image: " + post.image.name : "");
+    post.text +
+    (post.images ?? (post.image ? [post.image] : []))
+      .map((image) => " · Image: " + image.name)
+      .join("");
   root.append(info);
   if (post.outcome === "AWAITING_APPROVAL") {
     const approve = document.createElement("button");
@@ -93,22 +97,28 @@ async function init() {
     return;
   }
   root.innerHTML =
-    '<h2></h2><form data-testid="composer"><label>Description<textarea name="description" required maxlength="6000" rows="5"></textarea></label><label>Image <input name="image" type="file" accept="image/*"></label><input type="hidden" name="request"><button type="submit">Submit test post</button><p role="alert"></p></form>';
+    '<h2></h2><form data-testid="composer"><label>Description<textarea name="description" required maxlength="6000" rows="5"></textarea></label><label>Image <input name="image" type="file" accept="image/*" multiple></label><input type="hidden" name="request"><button type="submit">Submit test post</button><p role="alert"></p></form>';
   root.querySelector("h2")!.textContent = communities[community].name;
   const form = root.querySelector("form")!;
   form.onsubmit = async (event) => {
     event.preventDefault();
     const fields = new FormData(form),
       text = String(fields.get("description")).trim();
-    const image = fields.get("image");
+    const images = fields
+      .getAll("image")
+      .filter(
+        (entry): entry is File => entry instanceof File && entry.size > 0,
+      );
     const id = String(fields.get("request") || crypto.randomUUID());
     const message = form.querySelector("p")!;
     if (
       !text ||
       !keyPattern.test(id) ||
-      (image instanceof File &&
-        image.size &&
-        (!image.type.startsWith("image/") || image.size > 20 * 1024 * 1024))
+      images.length > 8 ||
+      images.some(
+        (image) =>
+          !image.type.startsWith("image/") || image.size > 20 * 1024 * 1024,
+      )
     ) {
       message.textContent =
         "Enter a description and use a supported image under 20 MB.";
@@ -126,7 +136,7 @@ async function init() {
             id,
             community,
             text,
-            image: image instanceof File && image.size ? image : undefined,
+            images,
             outcome: communities[community].outcome,
             created: Date.now(),
           });

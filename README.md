@@ -61,7 +61,7 @@ Publishing, approval, membership, and activity data are simulated. Pilot AI gene
 
 ## Browser Automation
 
-Open **Browser Automation** from the workspace sidebar. Import destination URLs or select **Add sandbox communities**, enter a description, attach an optional image, then select **Start browser campaign**. The dashboard displays the actual actions, receipts, and errors for each target. Use **Open moderation receipt** to approve a test post to see the dashboard verify approval automatically. **Check approval** can recheck an earlier receipt.
+Open **Browser Automation** from the workspace sidebar. Choose **Sandbox** or **Live handoff**, import URLs from text, CSV, or JSON, enter a description, and attach up to eight images. Start immediately or choose a future time. Saved destinations support favorites, categories, tags, notes, rules, and keyword-based recommendations. The dashboard displays the actual actions, receipts, and errors for each target. Use **Open moderation receipt** to approve a test post to see the dashboard verify approval automatically. **Check approval** can recheck an earlier receipt.
 
 GroupPilot executes browser actions only in its own same-origin sandbox. The sandbox uses a fictional identity and contains one publishing community, one moderated community, and one rejection case. Sandbox posts and receipts are local test data. A Facebook group URL opens a manual handoff. Publish there using your signed-in Facebook account; a manually recorded outcome remains user-reported.
 
@@ -91,12 +91,26 @@ The test runs the shared sandbox adapter through Playwright and independently ex
 1. Deploy the branch using the Vite preset, `npm run build`, and the `dist` output directory. Vercel rewrites the app routes while serving `/sandbox.html` as a separate page.
 2. Build the companion using the exact stable origin of your deployment, for example `GROUPPILOT_APPROVED_ORIGIN=https://your-deployment.vercel.app npm run build:companion`. The app itself requires no environment variables.
 3. Enable Developer mode in `chrome://extensions` and select **Load unpacked** → `dist-companion/`.
-4. Copy the extension ID into **Browser Automation** and click **Connect companion**. The extension's toolbar action opens the configured GroupPilot deployment.
+4. Copy the extension ID into **Browser Automation** and click **Connect companion**. The extension's toolbar popup displays the configured origin and opens GroupPilot.
 
 The companion accepts only a versioned capability request from the approved top-level origin. It requests no host permissions and has no external API for navigation, script injection, authentication access, or form submission.
 
 ### Persistence and recovery
 
-IndexedDB schema v3 adds browser destinations, campaigns, and targets. Existing workspace records are retained. Web Locks allow one browser queue runner per origin. The web app must remain open for processing; reopening it resumes running campaigns. A sandbox request ID is persisted before execution and reused after interruption, so a successful submission can be verified again without creating a second test post. Stopping a campaign cancels unfinished targets and cannot undo a test post already accepted by the sandbox.
+IndexedDB schema v4 adds browser draft autosave to the existing browser destination, campaign, and target tables. Existing workspace records are retained. Web Locks allow one browser queue runner per origin. The web app must remain open for processing; reopening it resumes running campaigns. A sandbox request ID is persisted before execution and reused after interruption, so a successful submission can be verified again without creating a second test post. Stopping a campaign cancels unfinished targets and cannot undo a test post already accepted by the sandbox.
 
-The sandbox stores test posts and receipts in a separate same-origin IndexedDB database. Browser campaign reports include target records and receipts. The existing workspace backup covers the original demo data; export browser execution reports separately.
+The sandbox stores test posts and receipts in a separate same-origin IndexedDB database. Browser campaign reports include target records and receipts. Workspace backups include destination records, campaigns, attachments, and execution history. Restored active work opens paused. Restored sandbox receipts are historical, and interrupted sandbox targets are cancelled during import because their original test database may be unavailable. Existing v1 workspace backups remain supported.
+
+### Hybrid architecture and release scope
+
+- `src/browser-automation/model.ts` defines destination policy, states, and transitions. `catalog.ts` handles URL imports and local keyword relevance.
+- `src/browser-automation/queue.ts` persists campaigns, transitions, immutable attachment copies, and schedule timestamps. Its adapter accepts a driver interface.
+- `sandbox.html` and `src/browser-automation/sandbox.ts` run the controlled sandbox. `tests/automation-e2e.mjs` is the optional Node/Playwright runner against that sandbox.
+- `companion/` has the Manifest V3 worker and popup. `scripts/build-companion.mjs` binds the distribution to an exact origin.
+- `src/data.ts` retains the versioned Dexie persistence. `src/workspace.tsx` and the automation center query local execution records separately from the legacy demo.
+
+A live demo can show the Chrome handshake, importing a real Facebook group URL, preparing content, and opening the selected group for a user-controlled post. Switch to Sandbox to demonstrate automated submission, moderation, and traceable receipts. Scheduled jobs run while GroupPilot is open and become eligible after reopening.
+
+Automated Facebook Groups publishing is unavailable under Meta's current Groups API policy. Official Facebook Login and Facebook Page publishing remain separate integrations requiring a configured Meta app, reviewed permissions, secure token handling, and verification on a real authorized Page. This implementation keeps the existing Vite repository layout.
+
+Before a public release, deploy to your stable Vercel domain, rebuild the companion for that exact origin, verify the production handshake, and test each supported browser and the deployment's CSP headers. Keep simulated, user-reported, and independently verified outcomes labelled separately in product and release material.

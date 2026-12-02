@@ -19,7 +19,7 @@ export interface Driver {
   fill(selector: string, text: string): Promise<void>;
   attach(
     selector: string,
-    file: { name: string; type: string; blob: Blob },
+    files: { name: string; type: string; blob: Blob }[],
   ): Promise<void>;
   click(selector: string): Promise<void>;
   attribute(selector: string, name: string): Promise<string | null>;
@@ -37,7 +37,7 @@ interface Payload {
   id: string;
   community: CommunityKey;
   text: string;
-  file?: { name: string; type: string; blob: Blob };
+  files?: { name: string; type: string; blob: Blob }[];
 }
 export async function executeSandbox(
   driver: Driver,
@@ -58,7 +58,8 @@ export async function executeSandbox(
   await step("PREPARING_CONTENT", "Opening the selected community composer.");
   await driver.fill('[name="description"]', payload.text);
   await driver.fill('[name="request"]', payload.id);
-  if (payload.file) await driver.attach('[name="image"]', payload.file);
+  if (payload.files?.length)
+    await driver.attach('[name="image"]', payload.files);
   const mounted = await driver.attribute(
     '[data-testid="composer"]',
     "data-testid",

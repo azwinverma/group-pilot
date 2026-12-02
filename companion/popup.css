@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light dark;
+  font:
+    15px system-ui,
+    sans-serif;
+}
+body {
+  width: 300px;
+  margin: 0;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+h1,
+p {
+  margin: 0;
+}
+a {
+  display: inline-block;
+  width: max-content;
+  padding: 8px 12px;
+  background: #4f46e5;
+  color: white;
+  border-radius: 8px;
+  text-decoration: none;
+}
+small {
+  overflow-wrap: anywhere;
+}
