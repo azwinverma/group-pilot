@@ -1,3 +1,4 @@
+import { FacebookAccount } from "./facebook-account";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -60,7 +61,6 @@ export function Dashboard() {
   const ws = useApp((s) => s.ws);
   const profile = useLiveQuery(() => db.profiles.get(ws), [ws]);
   const setting = useLiveQuery(() => db.settings.get(ws), [ws]);
-  const account = useLiveQuery(() => db.connectedAccounts.get(ws), [ws]);
   const groups = useRows(db.communities),
     campaigns = useRows(db.campaigns),
     targets = useRows(db.campaignTargets),
@@ -125,17 +125,8 @@ export function Dashboard() {
           .
         </p>
         <div className="actions">
-          <LinkButton
-            to={account?.status === "Connected" ? "/app/new" : "/app/accounts"}
-          >
-            {account?.status === "Connected" ? (
-              <Plus size={17} />
-            ) : (
-              <Facebook size={17} />
-            )}{" "}
-            {account?.status === "Connected"
-              ? "Create a campaign"
-              : "Connect demo account"}
+          <LinkButton to="/app/accounts">
+            <Facebook size={17} /> Facebook accounts and groups
           </LinkButton>
           <LinkButton to="/app/communities" secondary>
             Browse communities
@@ -413,105 +404,101 @@ export function Accounts() {
     <>
       <Title
         title="Connected accounts"
-        sub="Manage the simulated publishing provider for this workspace."
+        sub="Connect a real Facebook profile or save group URLs for live handoff."
       />
-      <Card>
-        <h2>Browser companion and Facebook Groups</h2>
-        <p>
-          Check Chrome connectivity and prepare posts for real group URLs
-          through manual handoff. GroupPilot cannot verify a Facebook session
-          from a group URL.
-        </p>
-        <LinkButton to="/app/browser-automation">
-          Open connection center
-        </LinkButton>
-      </Card>
-      <Card className="account-card">
-        <div className="row spread">
-          <span className="social-icon">
-            <Facebook size={26} />
-          </span>
-          <Pill>{status}</Pill>
-        </div>
-        <h2>Facebook</h2>
-        <p>
-          Connect a demo profile, synchronize fictional communities, and
-          simulate the publishing lifecycle.
-        </p>
-        <div className="row wrap">
-          <Pill>Demo account</Pill>
-          <Pill>Simulated integration</Pill>
-        </div>
-        {(connected || account?.syncedAt) && (
-          <div className="account-stat">
-            <span className="avatar">GP</span>
-            <div>
-              <strong>GroupPilot Demo Profile</strong>
-              <small>
-                {groups.filter((g) => g.source).length} synchronized ·{" "}
-                {account?.syncedAt ? date(account.syncedAt) : "Awaiting sync"}
-              </small>
+      <FacebookAccount />
+      <details className="card">
+        <summary>Sandbox demo account</summary>
+        <Card className="account-card">
+          <div className="row spread">
+            <span className="social-icon">
+              <Facebook size={26} />
+            </span>
+            <Pill>{status}</Pill>
+          </div>
+          <h2>Facebook</h2>
+          <p>
+            Connect a demo profile, synchronize fictional communities, and
+            simulate the publishing lifecycle.
+          </p>
+          <div className="row wrap">
+            <Pill>Demo account</Pill>
+            <Pill>Simulated integration</Pill>
+          </div>
+          {(connected || account?.syncedAt) && (
+            <div className="account-stat">
+              <span className="avatar">GP</span>
+              <div>
+                <strong>GroupPilot Demo Profile</strong>
+                <small>
+                  {groups.filter((g) => g.source).length} synchronized ·{" "}
+                  {account?.syncedAt ? date(account.syncedAt) : "Awaiting sync"}
+                </small>
+              </div>
             </div>
-          </div>
-        )}
-        {busy && (
-          <div className="progress">
-            <i className="indeterminate" />
-          </div>
-        )}
-        <div className="actions">
-          {connected ? (
-            <>
-              <Button
-                onClick={() =>
-                  void action(() => syncAccount(ws), "Communities synchronized")
-                }
-              >
-                <RefreshCw size={16} /> Synchronize groups
-              </Button>
-              <Button
-                className="secondary"
-                onClick={() =>
-                  void action(async () => {
-                    await db.connectedAccounts.update(ws, {
-                      status: "Disconnected",
-                    });
-                    await record(
-                      ws,
-                      "Demo account disconnected",
-                      "Simulated provider",
-                      ws,
-                      "integration",
-                    );
-                  })
-                }
-              >
-                Disconnect
-              </Button>
-            </>
-          ) : (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                void action(
-                  () => syncAccount(ws, true),
-                  "Demo account connected",
-                )
-              }
-            >
-              <Facebook size={16} />{" "}
-              {busy
-                ? status
-                : account?.syncedAt
-                  ? "Reconnect demo account"
-                  : "Connect demo Facebook account"}
-            </Button>
           )}
-          <Button className="secondary" onClick={() => setDiag(true)}>
-            Diagnostics
-          </Button>
-        </div>
-      </Card>
+          {busy && (
+            <div className="progress">
+              <i className="indeterminate" />
+            </div>
+          )}
+          <div className="actions">
+            {connected ? (
+              <>
+                <Button
+                  onClick={() =>
+                    void action(
+                      () => syncAccount(ws),
+                      "Communities synchronized",
+                    )
+                  }
+                >
+                  <RefreshCw size={16} /> Synchronize groups
+                </Button>
+                <Button
+                  className="secondary"
+                  onClick={() =>
+                    void action(async () => {
+                      await db.connectedAccounts.update(ws, {
+                        status: "Disconnected",
+                      });
+                      await record(
+                        ws,
+                        "Demo account disconnected",
+                        "Simulated provider",
+                        ws,
+                        "integration",
+                      );
+                    })
+                  }
+                >
+                  Disconnect
+                </Button>
+              </>
+            ) : (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void action(
+                    () => syncAccount(ws, true),
+                    "Demo account connected",
+                  )
+                }
+              >
+                <Facebook size={16} />{" "}
+                {busy
+                  ? status
+                  : account?.syncedAt
+                    ? "Reconnect demo account"
+                    : "Connect demo Facebook account"}
+              </Button>
+            )}
+            <Button className="secondary" onClick={() => setDiag(true)}>
+              Diagnostics
+            </Button>
+          </div>
+        </Card>
+      </details>
       <Card>
         <h2>Future integrations</h2>
         <p>Instagram, LinkedIn, and TikTok</p>

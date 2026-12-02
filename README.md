@@ -111,6 +111,16 @@ The sandbox stores test posts and receipts in a separate same-origin IndexedDB d
 
 A live demo can show the Chrome handshake, importing a real Facebook group URL, preparing content, and opening the selected group for a user-controlled post. Switch to Sandbox to demonstrate automated submission, moderation, and traceable receipts. Scheduled jobs run while GroupPilot is open and become eligible after reopening.
 
-Automated Facebook Groups publishing is unavailable under Meta's current Groups API policy. Official Facebook Login and Facebook Page publishing remain separate integrations requiring a configured Meta app, reviewed permissions, secure token handling, and verification on a real authorized Page. This implementation keeps the existing Vite repository layout.
+Automated Facebook Groups publishing is unavailable under Meta's current Groups API policy. Facebook Login uses Meta’s JavaScript SDK to verify the public account profile when configured. Facebook Page publishing is a separate integration that requires additional permissions and secure token handling. This implementation keeps the existing Vite repository layout.
 
 Before a public release, deploy to your stable Vercel domain, rebuild the companion for that exact origin, verify the production handshake, and test each supported browser and the deployment's CSP headers. Keep simulated, user-reported, and independently verified outcomes labelled separately in product and release material.
+
+### Enable live Facebook Login
+
+1. In Meta for Developers, create or open a Meta app with the Facebook Login use case and enable login with the JavaScript SDK.
+2. Allow your deployed app’s HTTPS origin in the app's website and JavaScript SDK settings. While your Meta app is in development mode, test with a Facebook account assigned a role on the app.
+3. Set the public environment variable `VITE_FACEBOOK_APP_ID` in the Vercel project, then redeploy. Optionally set `VITE_FACEBOOK_GRAPH_VERSION` to a supported version for your Meta application. Never set a Meta App Secret in a `VITE_` variable.
+4. Open **Connected Accounts** and select **Connect Facebook account**. GroupPilot shows the name only after Meta confirms authorization and returns a matching profile.
+5. Choose **Add Facebook group** to save a group URL. The group immediately becomes available in **Live handoff**. Facebook Login confirms identity, and group membership and posting permission are checked in Facebook during handoff.
+
+GroupPilot keeps the verified profile in memory for the current app session. The SDK performs the authentication. GroupPilot stores group URLs locally and does not persist Meta access tokens in its workspace database.

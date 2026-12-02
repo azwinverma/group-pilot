@@ -26,7 +26,16 @@ try {
   await page
     .getByRole("heading", { name: "Good to see you, Morgan." })
     .waitFor();
-  await page.getByRole("link", { name: "Connect demo account" }).click();
+  await page
+    .getByRole("link", { name: "Facebook accounts and groups" })
+    .click();
+  await button("Add Facebook group").click();
+  await page
+    .getByLabel("Group URL")
+    .fill("https://m.facebook.com/groups/12345/?ref=share");
+  await button("Save Facebook group").click();
+  await page.getByRole("link", { name: "Open group", exact: true }).waitFor();
+  await page.getByText("Sandbox demo account", { exact: true }).click();
   await button("Connect demo Facebook account").click();
   await button("Synchronize groups").waitFor();
   await button("Synchronize groups").click();

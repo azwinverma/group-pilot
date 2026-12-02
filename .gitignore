@@ -7,3 +7,7 @@ grouppilot-*.zip
 
 dist-companion/
 artifacts/browser-automation/
+
+.env
+.env.*
+!.env.example

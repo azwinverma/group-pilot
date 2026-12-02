@@ -75,7 +75,11 @@ export function BrowserAutomation() {
     .sort((a, b) => b.created - a.created);
   const all = useRows(db.browserTargets);
   const destinations = useRows(db.browserDestinations);
-  const [mode, setMode] = useState("Sandbox");
+  const [mode, setMode] = useState(() =>
+    new URLSearchParams(location.search).get("mode") === "live"
+      ? "Live handoff"
+      : "Sandbox",
+  );
   const selected = destinations
     .filter(
       (item) =>
