@@ -3,24 +3,58 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GroupPilot Browser Companion</title>
+    <title>GroupPilot Companion</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <header><strong>GroupPilot</strong><small>Browser companion</small></header>
+    <header>
+      <img src="favicon.svg" width="33" height="33" alt="" />
+      <div>
+        <strong>GroupPilot</strong
+        ><small>Create once. Connect communities.</small>
+      </div>
+    </header>
+    <main>
+      <h1>Quick draft</h1>
+      <form class="draft">
+        <label
+          >Campaign name<input name="name" maxlength="120" required
+        /></label>
+        <label
+          >Description<textarea
+            name="text"
+            rows="4"
+            maxlength="6000"
+            required
+          ></textarea>
+        </label>
+        <small id="count"></small>
+        <label
+          >Group URLs (optional)<textarea
+            name="groups"
+            rows="3"
+            maxlength="12000"
+            placeholder="One Facebook group URL per line"
+          ></textarea>
+        </label>
+        <label
+          >Reminder (optional)<input name="schedule" type="datetime-local"
+        /></label>
+        <button type="submit" id="transfer" disabled>
+          Open draft in GroupPilot
+        </button>
+        <p id="status" role="status"></p>
+      </form>
+    </main>
     <nav aria-label="Campaign workspaces">
       <a id="workspace" target="_blank" rel="noopener noreferrer"
-        >Facebook group campaigns</a
+        >Live campaigns</a
       >
-      <a
-        id="sandbox"
-        class="secondary"
-        target="_blank"
-        rel="noopener noreferrer"
-        >Test automated publishing</a
+      <a id="sandbox" target="_blank" rel="noopener noreferrer"
+        >Automation sandbox</a
       >
+      <button type="button" id="side-panel">Open side panel</button>
     </nav>
-    <p>Prepare a batch in GroupPilot and publish each live post in Facebook.</p>
     <small id="origin"></small>
     <script type="module" src="popup.js"></script>
   </body>

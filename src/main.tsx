@@ -1,3 +1,8 @@
+import { ExtensionInstall } from "./extension-install";
+import {
+  captureCompanionTransfer,
+  hasCompanionTransfer,
+} from "./browser-automation/companion";
 import {
   BrowserAutomation,
   BrowserAutomationBoundary,
@@ -158,7 +163,12 @@ function Landing() {
           <a href="#features">Features</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <LinkButton to={start}>Try Live Demo</LinkButton>
+        <div className="actions">
+          <LinkButton to="/extension" secondary>
+            Install Extension
+          </LinkButton>
+          <LinkButton to={start}>Try Live Demo</LinkButton>
+        </div>
       </header>
       <main>
         <section className="hero">
@@ -370,7 +380,11 @@ function Onboarding() {
           }
         }
         setWs(ws);
-        navigate("/app/overview");
+        navigate(
+          hasCompanionTransfer()
+            ? "/app/browser-automation?mode=live"
+            : "/app/overview",
+        );
       } finally {
         setBusy(false);
       }
@@ -719,6 +733,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/onboarding" element={<Onboarding />} />
+        <Route path="/extension" element={<ExtensionInstall />} />
         <Route path="/app" element={<Shell />}>
           <Route index element={<Navigate to="overview" replace />} />
           {(
@@ -763,4 +778,5 @@ function App() {
     </BrowserRouter>
   );
 }
+captureCompanionTransfer();
 createRoot(document.getElementById("root")!).render(<App />);

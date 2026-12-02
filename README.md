@@ -136,3 +136,19 @@ The default login origin is `https://group-pilot-al.vercel.app`. Set `FACEBOOK_L
 For a real Facebook group, **Prepare and open Facebook** copies the description, requests one download for the image or attachment ZIP, and opens the exact group in a new tab. Paste the description, attach the images, and publish in Facebook. Individual copy and download buttons remain available if the browser blocks a permission.
 
 For a batch, filter the destination list and choose **Select visible destinations**. In the execution card select **Prepare next Facebook group**. GroupPilot moves through the ready destinations and reuses the first download for later groups. Each target keeps its own user-reported outcome. Companion 1.2.0 opens the live or sandbox workspace from the toolbar.
+
+## Extension-first workflow
+
+Go to `/extension` on your deployment to download the unpacked Chrome package. The toolbar and side panel save one local quick draft and a reminder. **Open draft in GroupPilot** transfers only that draft through a five-minute, one-use ticket. The dashboard asks before replacing an existing draft. Add media and schedule campaigns in the dashboard after transfer.
+
+A production web build packages the extension for `https://group-pilot-al.vercel.app`. Set `GROUPPILOT_APPROVED_ORIGIN` at build time for a different production origin.
+
+To test the transfer against a local production preview:
+
+```sh
+npm run build
+GROUPPILOT_APPROVED_ORIGIN=http://localhost:5188 npm run build:companion
+npm run preview -- --host localhost --port 5188
+```
+
+Run `npm run test:extension-first` in another terminal. See [implementation status](docs/IMPLEMENTATION-STATUS.md) for scope, integration boundaries and release tasks.

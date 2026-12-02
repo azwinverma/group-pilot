@@ -1,51 +1,106 @@
 :root {
   color-scheme: light dark;
   font:
-    15px system-ui,
+    14px system-ui,
     sans-serif;
+  --border: light-dark(#dbe2ef, #384460);
+  --panel: light-dark(#fff, #121a2e);
+  --bg: light-dark(#f8fafc, #0b1020);
+  --text: light-dark(#111827, #eef2ff);
+  --muted: light-dark(#536079, #aab5cb);
 }
 body {
-  width: 300px;
+  min-width: 300px;
   margin: 0;
   padding: 16px;
   display: grid;
-  gap: 12px;
+  gap: 14px;
+  background: var(--bg);
+  color: var(--text);
 }
-h1,
-p {
-  margin: 0;
+html:not(.side) body {
+  width: 320px;
 }
-a {
-  display: inline-block;
-  width: max-content;
-  padding: 8px 12px;
-  background: #4f46e5;
-  color: white;
-  border-radius: 8px;
-  text-decoration: none;
-}
-small {
-  overflow-wrap: anywhere;
-}
-
-header,
-nav {
-  display: grid;
-  gap: 8px;
+header {
+  display: flex;
+  gap: 9px;
+  align-items: center;
 }
 header strong {
-  font-size: 1.15rem;
+  display: block;
+  font-size: 1.1rem;
 }
-header small,
-#origin,
+small,
 p {
-  opacity: 0.76;
+  color: var(--muted);
+  margin: 0;
 }
-nav a {
-  width: auto;
+main {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
 }
-nav .secondary {
-  background: transparent;
-  border: 1px solid #818cf8;
-  color: inherit;
+h1 {
+  font-size: 1.1rem;
+  margin: 0 0 10px;
+}
+form,
+label,
+nav {
+  display: grid;
+  gap: 7px;
+}
+label {
+  font-weight: 600;
+}
+input,
+textarea,
+button,
+a {
+  font: inherit;
+  border-radius: 8px;
+  padding: 8px;
+}
+input,
+textarea {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  min-width: 0;
+  resize: vertical;
+}
+button,
+a {
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+}
+button[type="submit"] {
+  background: #4f46e5;
+  color: #fff;
+  border: 0;
+  font-weight: 650;
+}
+button[disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+nav {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+nav a,
+nav button {
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: var(--panel);
+}
+nav button {
+  grid-column: 1/-1;
+}
+#status:empty {
+  display: none;
+}
+[hidden] {
+  display: none !important;
 }

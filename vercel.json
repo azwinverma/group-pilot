@@ -10,6 +10,10 @@
     {
       "source": "/onboarding",
       "destination": "/index.html"
+    },
+    {
+      "source": "/extension",
+      "destination": "/index.html"
     }
   ],
   "headers": [

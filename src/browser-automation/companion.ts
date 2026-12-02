@@ -69,3 +69,104 @@ export function connectCompanion(extensionId: string): Promise<CompanionReply> {
     }
   });
 }
+
+export type CapturedDraft = {
+  name: string;
+  text: string;
+  groups: string;
+  schedule: string;
+};
+const pendingKey = "gp-companion-transfer";
+const ticketPattern = /^([a-p]{32}):([a-f0-9-]{36})$/;
+
+export function captureCompanionTransfer() {
+  const prefix = "#companion=";
+  if (
+    location.pathname !== "/app/browser-automation" ||
+    !location.hash.startsWith(prefix)
+  )
+    return;
+  const value = location.hash.slice(prefix.length);
+  if (ticketPattern.test(value)) sessionStorage.setItem(pendingKey, value);
+  history.replaceState(history.state, "", location.pathname + location.search);
+}
+export const hasCompanionTransfer = () =>
+  Boolean(sessionStorage.getItem(pendingKey));
+
+export function takeCompanionDraft(): Promise<CapturedDraft | undefined> {
+  const value = sessionStorage.getItem(pendingKey);
+  const ticket = value?.match(ticketPattern);
+  if (!ticket) return Promise.resolve(undefined);
+  sessionStorage.removeItem(pendingKey);
+  const runtime = (
+    globalThis as typeof globalThis & { chrome?: { runtime?: Runtime } }
+  ).chrome?.runtime;
+  if (!runtime?.sendMessage)
+    return Promise.reject(
+      Error("Open the draft from the GroupPilot Chrome companion."),
+    );
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () =>
+        reject(
+          Error(
+            "The companion did not respond. Open the draft again from Chrome.",
+          ),
+        ),
+      3500,
+    );
+    try {
+      runtime.sendMessage(
+        ticket[1],
+        { type: "GROUPPILOT_TAKE_DRAFT", version: 1, ticket: ticket[2] },
+        (raw) => {
+          clearTimeout(timeout);
+          const response = raw as {
+            type?: string;
+            version?: number;
+            draft?: Partial<CapturedDraft>;
+          } | null;
+          if (
+            runtime.lastError ||
+            response?.type !== "GROUPPILOT_DRAFT" ||
+            response.version !== 1
+          ) {
+            reject(Error("Could not contact this Chrome companion."));
+            return;
+          }
+          const draft = response.draft;
+          if (
+            !draft ||
+            typeof draft.name !== "string" ||
+            !draft.name.trim() ||
+            draft.name.length > 120 ||
+            typeof draft.text !== "string" ||
+            !draft.text.trim() ||
+            draft.text.length > 6000 ||
+            typeof draft.groups !== "string" ||
+            draft.groups.length > 12000 ||
+            typeof draft.schedule !== "string" ||
+            (draft.schedule &&
+              !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(draft.schedule))
+          ) {
+            reject(
+              Error(
+                "This draft is unavailable. Reopen it from the Chrome companion.",
+              ),
+            );
+            return;
+          }
+          resolve({
+            name: draft.name,
+            text: draft.text,
+            groups: draft.groups,
+            schedule: draft.schedule,
+          });
+        },
+      );
+    } catch (error) {
+      clearTimeout(timeout);
+      reject(error);
+    }
+  });
+}

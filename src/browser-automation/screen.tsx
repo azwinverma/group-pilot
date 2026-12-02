@@ -37,7 +37,12 @@ import {
   launchBrowserRun,
   recordFacebookHandoff,
 } from "./queue";
-import { connectCompanion, type CompanionReply } from "./companion";
+import {
+  connectCompanion,
+  takeCompanionDraft,
+  type CapturedDraft,
+  type CompanionReply,
+} from "./companion";
 import { parseDestinations, relevance } from "./catalog";
 
 export class BrowserAutomationBoundary extends Component<
@@ -94,6 +99,55 @@ export function BrowserAutomation() {
   const [editing, setEditing] = useState<SavedDestination>();
   const { draft, change, ready } = useBrowserDraft(ws);
   const { name, text, images, schedule, tags } = draft;
+  const [captured, setCaptured] = useState<CapturedDraft>();
+  useEffect(() => {
+    let active = true;
+    void action(async () => {
+      const item = await takeCompanionDraft();
+      if (active && item) setCaptured(item);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const useCaptured = () =>
+    void action(async () => {
+      if (!captured || !ready) return;
+      const imported = captured.groups.trim()
+        ? parseDestinations(captured.groups, location.origin)
+        : [];
+      if (imported.some((item) => item.kind !== "facebook"))
+        throw Error("The Chrome draft contains an invalid Facebook group URL.");
+      await db.transaction("rw", db.browserDestinations, async () => {
+        if (imported.length)
+          await db.browserDestinations
+            .where("ws")
+            .equals(ws)
+            .filter((item) => item.kind === "facebook")
+            .modify({ selected: false });
+        for (const item of imported) {
+          const key = ws + "|" + item.url;
+          const existing = await db.browserDestinations.get(key);
+          await db.browserDestinations.put({
+            ...item,
+            ...existing,
+            id: key,
+            ws,
+            selected: true,
+          });
+        }
+      });
+      change({
+        name: captured.name,
+        text: captured.text,
+        images: [],
+        tags: "",
+        schedule: "",
+      });
+      setMode("Live handoff");
+      setCaptured(undefined);
+    }, "Chrome draft loaded");
+
   const shown = destinations.filter(
     (item) =>
       [item.name, item.url, item.category, item.tags]
@@ -253,6 +307,35 @@ export function BrowserAutomation() {
           </a>
         }
       />
+      {captured && (
+        <Card>
+          <h2>Draft from Chrome</h2>
+          <p>
+            <strong>{captured.name}</strong> ·{" "}
+            {captured.text.length.toLocaleString()} characters
+          </p>
+          {captured.schedule && (
+            <p>
+              Chrome reminder · {date(new Date(captured.schedule).getTime())}
+            </p>
+          )}
+          <p>
+            Loading this replaces the current campaign draft. Add images or set
+            a campaign schedule in the dashboard.
+          </p>
+          <div className="actions">
+            <Button disabled={!ready} onClick={useCaptured}>
+              Load Chrome draft
+            </Button>
+            <Button
+              className="secondary"
+              onClick={() => setCaptured(undefined)}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </Card>
+      )}
       <div className="grid two">
         <Card className="form">
           <h2>Campaign content</h2>

@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/build-web-companion.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "prettier --check src tests vite.config.ts tsconfig.json vercel.json",
     "test": "node --import tsx --test tests/*.test.ts",
     "preview": "vite preview",
     "test:browser": "node tests/browser.mjs",
     "build:companion": "node scripts/build-companion.mjs",
-    "test:automation": "node --import tsx tests/automation-e2e.mjs"
+    "test:automation": "node --import tsx tests/automation-e2e.mjs",
+    "test:extension-first": "node tests/extension-first.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1",
