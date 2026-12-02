@@ -21,7 +21,9 @@ import {
   signInFacebook,
 } from "./facebook-login";
 
-type Session = Awaited<ReturnType<typeof signInFacebook>>;
+type Session = Awaited<ReturnType<typeof signInFacebook>> & {
+  source?: "redirect";
+};
 type SDK = Awaited<ReturnType<typeof loadFacebook>>;
 const useFacebook = create<{
   session?: Session;
@@ -41,12 +43,57 @@ export function FacebookAccount() {
   const [phase, setPhase] = useState<"popup" | "profile">();
   const attempt = useRef<AbortController | null>(null);
   useEffect(() => () => attempt.current?.abort(), []);
+  const [redirectEnabled, setRedirectEnabled] = useState(false);
+  const redirectSession = session?.source === "redirect";
+  useEffect(() => {
+    const controller = new AbortController();
+    const url = new URL(location.href);
+    const result = url.searchParams.get("facebook");
+    if (result) {
+      url.searchParams.delete("facebook");
+      history.replaceState(
+        history.state,
+        "",
+        url.pathname + url.search + url.hash,
+      );
+      const messages: Record<string, string> = {
+        expired: "Facebook sign-in expired. Start again in this browser.",
+        declined: "Facebook sign-in was cancelled or declined.",
+        failed:
+          "Facebook could not verify the profile. Check the Meta redirect URI and try again.",
+      };
+      if (messages[result]) setError(messages[result]);
+    }
+    void fetch("/api/facebook?action=status", { signal: controller.signal })
+      .then(async (response) => {
+        if (
+          !response.ok ||
+          !response.headers.get("content-type")?.includes("application/json")
+        )
+          return;
+        const status = (await response.json()) as {
+          enabled?: boolean;
+          session?: Session;
+        };
+        if (controller.signal.aborted || status.enabled !== true) return;
+        setRedirectEnabled(true);
+        if (
+          status.session?.profile?.id &&
+          status.session.profile.name &&
+          status.session.expiresAt > Date.now()
+        ) {
+          setSession({ ...status.session, source: "redirect" });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [setSession]);
   const [adding, setAdding] = useState(false),
     [name, setName] = useState(""),
     [url, setUrl] = useState("");
-  const load = () => {
+  const load = (retry = false) => {
     setLoading(true);
-    setError("");
+    if (retry) setError("");
     void loadFacebook()
       .then(setSdk)
       .catch((err) =>
@@ -179,13 +226,23 @@ export function FacebookAccount() {
           {session ? (
             <Button
               className="secondary"
-              disabled={busy || !sdk}
+              disabled={busy || (!sdk && !redirectSession)}
               onClick={() => {
-                if (!sdk) return;
+                if (!sdk && !redirectSession) return;
                 setBusy(true);
                 setError("");
-                void disconnectFacebook(sdk)
-                  .then(() => setSession(undefined))
+                const disconnect = redirectSession
+                  ? fetch("/api/facebook?action=disconnect", {
+                      method: "POST",
+                    }).then((response) => {
+                      if (!response.ok)
+                        throw Error("Could not clear the Facebook session.");
+                    })
+                  : disconnectFacebook(sdk!);
+                void disconnect
+                  .then(() => {
+                    setSession(undefined);
+                  })
                   .catch((err) =>
                     setError(
                       err instanceof Error ? err.message : "Disconnect failed.",
@@ -196,7 +253,7 @@ export function FacebookAccount() {
             >
               Disconnect Facebook
             </Button>
-          ) : (
+          ) : !redirectEnabled ? (
             <Button disabled={!sdk || busy} onClick={login}>
               <Facebook size={16} />
               {busy
@@ -207,6 +264,11 @@ export function FacebookAccount() {
                   ? "Loading Facebook Login…"
                   : "Connect Facebook account"}
             </Button>
+          ) : null}
+          {!session && redirectEnabled && (
+            <a className="button" href="/api/facebook?action=start">
+              Continue to Facebook
+            </a>
           )}
           {phase && (
             <Button
@@ -216,8 +278,8 @@ export function FacebookAccount() {
               Cancel sign-in
             </Button>
           )}
-          {facebookConfigured && !sdk && error && (
-            <Button className="secondary" onClick={load}>
+          {!redirectEnabled && facebookConfigured && !sdk && error && (
+            <Button className="secondary" onClick={() => load(true)}>
               Retry loading
             </Button>
           )}

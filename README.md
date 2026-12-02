@@ -124,3 +124,11 @@ Before a public release, deploy to your stable Vercel domain, rebuild the compan
 5. Choose **Add Facebook group** to save a group URL. The group immediately becomes available in **Live handoff**. Facebook Login confirms identity, and group membership and posting permission are checked in Facebook during handoff.
 
 GroupPilot keeps the verified profile in memory for the current app session. The SDK performs the authentication. GroupPilot stores group URLs locally and does not persist Meta access tokens in its workspace database.
+
+### Full-page Facebook sign-in
+
+To use a redirect in place of the JavaScript SDK pop-up, add the rotated Meta App Secret as `FACEBOOK_APP_SECRET` and a separate random value as `FACEBOOK_SESSION_SECRET` to the Vercel project's Production environment. Generate the signing value locally with `openssl rand -hex 32`. Enable **Client OAuth Login** and **Web OAuth Login** in Meta and register this exact **Valid OAuth Redirect URI**:
+
+`https://group-pilot-al.vercel.app/api/facebook?action=callback`
+
+The default login origin is `https://group-pilot-al.vercel.app`. Set `FACEBOOK_LOGIN_ORIGIN` to the exact HTTPS origin for another deployment. Redeploy after setting the environment variables. The **Continue to Facebook** button appears when the server confirms configuration. The function exchanges the authorization code for a token, checks the public profile, and returns a short-lived signed session cookie. The tokens stay within that server request.
