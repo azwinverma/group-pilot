@@ -1359,3 +1359,7 @@ td .actions {
 [data-sonner-toast] {
   pointer-events: none !important;
 }
+
+.batch-next {
+  margin-top: 12px;
+}

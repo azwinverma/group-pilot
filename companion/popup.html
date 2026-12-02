@@ -7,14 +7,20 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <h1>GroupPilot</h1>
-    <p>
-      Use the browser automation workspace to verify this companion and prepare
-      Facebook group handoffs.
-    </p>
-    <a id="workspace" target="_blank" rel="noopener noreferrer"
-      >Open workspace</a
-    >
+    <header><strong>GroupPilot</strong><small>Browser companion</small></header>
+    <nav aria-label="Campaign workspaces">
+      <a id="workspace" target="_blank" rel="noopener noreferrer"
+        >Facebook group campaigns</a
+      >
+      <a
+        id="sandbox"
+        class="secondary"
+        target="_blank"
+        rel="noopener noreferrer"
+        >Test automated publishing</a
+      >
+    </nav>
+    <p>Prepare a batch in GroupPilot and publish each live post in Facebook.</p>
     <small id="origin"></small>
     <script type="module" src="popup.js"></script>
   </body>

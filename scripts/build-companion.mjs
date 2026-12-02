@@ -27,7 +27,7 @@ await writeFile(
     {
       manifest_version: 3,
       name: "GroupPilot Browser Companion",
-      version: "1.1.0",
+      version: "1.2.0",
       description:
         "Connect the approved GroupPilot deployment with a capability-only browser handshake.",
       background: { service_worker: "worker.js", type: "module" },

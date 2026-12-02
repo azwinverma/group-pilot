@@ -81,14 +81,11 @@ export function BrowserAutomation() {
       ? "Live handoff"
       : "Sandbox",
   );
+  const matchesMode = (item: SavedDestination) =>
+    mode === "Sandbox" ? item.kind === "sandbox" : item.kind !== "sandbox";
   const selected = destinations
     .filter(
-      (item) =>
-        item.selected &&
-        item.enabled !== false &&
-        (mode === "Sandbox"
-          ? item.kind === "sandbox"
-          : item.kind !== "sandbox"),
+      (item) => item.selected && item.enabled !== false && matchesMode(item),
     )
     .map((item) => item.url);
   const [urls, setUrls] = useState("");
@@ -110,6 +107,17 @@ export function BrowserAutomation() {
         (filter === "Test sandbox" && item.kind === "sandbox")),
   );
 
+  const visibleEligible = shown.filter(
+    (item) => item.enabled !== false && matchesMode(item),
+  );
+  const changeVisibleSelection = (selected: boolean) =>
+    void action(async () => {
+      await db.browserDestinations
+        .where("id")
+        .anyOf(visibleEligible.map((item) => item.id))
+        .filter((item) => item.ws === ws)
+        .modify({ selected });
+    });
   const [busy, setBusy] = useState(false);
   const [runId, setRunId] = useState(""),
     [stop, setStop] = useState(false),
@@ -137,6 +145,20 @@ export function BrowserAutomation() {
   const waiting = targets.filter(
     (target) => target.state === "AWAITING_USER_ACTION",
   ).length;
+  const nextTarget =
+    targets.find(
+      (target) =>
+        target.kind === "facebook" &&
+        target.state === "AWAITING_USER_ACTION" &&
+        !target.handoffPreparedAt,
+    ) ??
+    targets.find(
+      (target) =>
+        target.kind === "facebook" && target.state === "AWAITING_USER_ACTION",
+    );
+  const attachmentsRequested = targets.some(
+    (target) => target.handoffAssetsRequested === true,
+  );
   const timeline = targets
     .flatMap((target) =>
       target.history.map((entry) => ({ ...entry, target: target.name })),
@@ -391,6 +413,25 @@ export function BrowserAutomation() {
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
                 />
+              </div>
+              <div className="actions">
+                <Button
+                  className="secondary"
+                  disabled={!visibleEligible.some((item) => !item.selected)}
+                  onClick={() => changeVisibleSelection(true)}
+                >
+                  Select visible destinations
+                </Button>
+                <Button
+                  className="secondary"
+                  disabled={!visibleEligible.some((item) => item.selected)}
+                  onClick={() => changeVisibleSelection(false)}
+                >
+                  Clear visible selection
+                </Button>
+                <small>
+                  {selected.length} selected for {mode.toLowerCase()}
+                </small>
               </div>
               <div className="actions">
                 <Button
@@ -677,7 +718,32 @@ export function BrowserAutomation() {
                 <span>{progress}%</span>
               </div>
             </div>
+            {nextTarget && (
+              <p className="batch-next">
+                <strong>Next group</strong> {nextTarget.name}.{" "}
+                {attachmentsRequested
+                  ? "Use the images already downloaded for this campaign."
+                  : "The first handoff downloads the campaign images."}
+              </p>
+            )}
             <div className="actions">
+              {nextTarget && run.status === "running" && (
+                <a
+                  className="button"
+                  href={nextTarget.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() =>
+                    void action(
+                      () =>
+                        prepareHandoff(run, nextTarget, attachmentsRequested),
+                      "Next group prepared. Review and publish in Facebook.",
+                    )
+                  }
+                >
+                  Prepare next Facebook group
+                </a>
+              )}
               <select
                 aria-label="Execution campaign"
                 value={run.id}

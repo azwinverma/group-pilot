@@ -145,7 +145,7 @@ try {
   await app
     .getByLabel("Destination URLs")
     .fill(
-      "https://www.facebook.com/groups/gp-test-group/\nhttps://example.invalid/unsupported",
+      "https://www.facebook.com/groups/gp-test-group/\nhttps://www.facebook.com/groups/gp-second-group/\nhttps://example.invalid/unsupported",
     );
   await button("Import URLs").click();
   await app.getByRole("checkbox", { name: /gp-test-group/ }).waitFor();
@@ -185,6 +185,11 @@ try {
     .first()
     .waitFor();
   await app.getByLabel("Execution mode").selectOption("Live handoff");
+  await app.getByLabel("Filter destinations").selectOption("Facebook groups");
+  await button("Clear visible selection").click();
+  await app.getByText("1 selected for live handoff", { exact: true }).waitFor();
+  await button("Select visible destinations").click();
+  await app.getByText("3 selected for live handoff", { exact: true }).waitFor();
   await app.getByLabel("Campaign name").fill("Facebook handoff QA");
   await app.getByLabel("Drop an image or browse files").setInputFiles({
     name: "second.png",
@@ -196,20 +201,21 @@ try {
     .waitFor();
 
   await button("Start browser campaign").click();
-  const handoff = app.getByRole("link", {
-    name: "Prepare and open Facebook",
+  const nextGroup = app.getByRole("link", {
+    name: "Prepare next Facebook group",
     exact: true,
   });
-  await handoff.waitFor();
-  assert.equal(
-    await handoff.getAttribute("href"),
-    "https://www.facebook.com/groups/gp-test-group/",
+  await nextGroup.waitFor();
+  const firstUrl = await nextGroup.getAttribute("href");
+  assert.match(
+    firstUrl ?? "",
+    /^https:\/\/www.facebook.com\/groups\/gp-(test|second)-group\/$/,
   );
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin,
   });
   await context.route(
-    "https://www.facebook.com/groups/gp-test-group/",
+    /^https:\/\/www.facebook.com\/groups\/gp-(test|second)-group\/$/,
     (route) =>
       route.fulfill({
         contentType: "text/html",
@@ -218,7 +224,7 @@ try {
   );
   const opening = app.waitForEvent("popup");
   const attachment = app.waitForEvent("download");
-  await handoff.click();
+  await nextGroup.click();
   const opened = await opening;
   await opened
     .getByRole("heading", { name: "Controlled Facebook handoff destination" })
@@ -236,7 +242,30 @@ try {
     .first()
     .waitFor();
   await opened.close();
-  await button("Record manual publication").click();
+  const firstRow = app.locator(".list-row").filter({ hasText: firstUrl });
+  await firstRow
+    .getByRole("button", { name: "Record manual publication" })
+    .click();
+  const secondUrl = firstUrl.endsWith("/gp-test-group/")
+    ? "https://www.facebook.com/groups/gp-second-group/"
+    : "https://www.facebook.com/groups/gp-test-group/";
+  await nextGroup.and(app.locator('a[href="' + secondUrl + '"]')).waitFor();
+  const secondOpening = app.waitForEvent("popup");
+  await nextGroup.click();
+  const second = await secondOpening;
+  await second
+    .getByRole("heading", { name: "Controlled Facebook handoff destination" })
+    .waitFor();
+  await app
+    .getByText(/Use the previously requested campaign images/)
+    .first()
+    .waitFor();
+  await second.close();
+  await app
+    .locator(".list-row")
+    .filter({ hasText: secondUrl })
+    .getByRole("button", { name: "Record manual publication" })
+    .click();
   await app
     .getByText(/User reports publishing in Facebook/)
     .first()

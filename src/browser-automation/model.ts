@@ -84,6 +84,8 @@ export interface Target extends Destination {
   receipt?: string;
   userReported?: boolean;
   archivedReceipt?: boolean;
+  handoffPreparedAt?: number;
+  handoffAssetsRequested?: boolean;
 }
 export const done = (state: State) =>
   [

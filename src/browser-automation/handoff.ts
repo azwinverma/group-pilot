@@ -38,11 +38,15 @@ export async function handoffDownload(
   );
 }
 
-export async function prepareHandoff(run: Run, target: Target) {
+export async function prepareHandoff(
+  run: Run,
+  target: Target,
+  reuseAttachments = false,
+) {
   const clipboard = navigator.clipboard
     ? navigator.clipboard.writeText(run.text)
     : Promise.reject(Error("Clipboard access unavailable."));
-  const keys = runImages(run);
+  const keys = reuseAttachments ? [] : runImages(run);
   const attachments = (async () => {
     const files = await db.mediaAssets.bulkGet(keys);
     if (files.some((file) => !file || file.ws !== run.ws))
@@ -57,6 +61,9 @@ export async function prepareHandoff(run: Run, target: Target) {
     attachments,
   ]);
   const notes = [
+    ...(reuseAttachments && runImages(run).length
+      ? ["Use the previously requested campaign images."]
+      : []),
     textResult.status === "fulfilled"
       ? "Description copied."
       : "Clipboard copy failed. Use Copy description.",
@@ -77,6 +84,10 @@ export async function prepareHandoff(run: Run, target: Target) {
       latest.state === "AWAITING_USER_ACTION"
     ) {
       await db.browserTargets.update(latest.id, {
+        handoffPreparedAt: Date.now(),
+        handoffAssetsRequested:
+          latest.handoffAssetsRequested ||
+          (keys.length > 0 && fileResult.status === "fulfilled"),
         history: [
           ...latest.history,
           {

@@ -27,3 +27,25 @@ a {
 small {
   overflow-wrap: anywhere;
 }
+
+header,
+nav {
+  display: grid;
+  gap: 8px;
+}
+header strong {
+  font-size: 1.15rem;
+}
+header small,
+#origin,
+p {
+  opacity: 0.76;
+}
+nav a {
+  width: auto;
+}
+nav .secondary {
+  background: transparent;
+  border: 1px solid #818cf8;
+  color: inherit;
+}
