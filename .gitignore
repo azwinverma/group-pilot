@@ -11,3 +11,4 @@ artifacts/browser-automation/
 .env
 .env.*
 !.env.example
+!.env.production
