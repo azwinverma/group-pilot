@@ -4,7 +4,7 @@ type Auth = {
 };
 type Profile = { id: string; name: string };
 type ApiResponse = Partial<Profile> & {
-  error?: { message?: string };
+  error?: { message?: string; code?: number };
   success?: boolean;
 };
 type SDK = {
@@ -97,49 +97,94 @@ export function verifyFacebookProfile(
   return { id: profile.id, name: profile.name.trim() };
 }
 
-export function signInFacebook(
-  sdk: SDK,
-): Promise<{ profile: Profile; expiresAt: number }> {
+function callbackOperation<T>(options: {
+  timeout: number;
+  message: string;
+  signal?: AbortSignal;
+  start: (finish: (result: T) => void) => void;
+}): Promise<T> {
   return new Promise((resolve, reject) => {
-    sdk.login(
-      (auth) => {
-        if (auth.status !== "connected" || !auth.authResponse?.userID) {
-          reject(
-            Error(
-              "Facebook sign-in was cancelled or authorization was declined.",
-            ),
-          );
-          return;
-        }
-        sdk.api("/me", "get", { fields: "id,name" }, (result) => {
-          try {
-            const profile = verifyFacebookProfile(auth, result);
-            const expires = auth.authResponse?.expiresIn;
-            resolve({
-              profile,
-              expiresAt:
-                Date.now() + (expires && expires > 0 ? expires : 3600) * 1000,
-            });
-          } catch (error) {
-            reject(error);
-          }
-        });
-      },
-      { scope: "public_profile" },
+    const abort = () =>
+      fail(new DOMException("Facebook sign-in cancelled.", "AbortError"));
+    const cleanup = () => {
+      clearTimeout(timer);
+      options.signal?.removeEventListener("abort", abort);
+    };
+    const fail = (error: unknown) => {
+      cleanup();
+      reject(error);
+    };
+    const timer = setTimeout(
+      () => fail(Error(options.message)),
+      options.timeout,
     );
+    if (options.signal?.aborted) {
+      abort();
+      return;
+    }
+    options.signal?.addEventListener("abort", abort, { once: true });
+    try {
+      options.start((result) => {
+        cleanup();
+        resolve(result);
+      });
+    } catch (error) {
+      fail(error);
+    }
   });
 }
 
+export async function signInFacebook(
+  sdk: SDK,
+  options: {
+    signal?: AbortSignal;
+    onVerify?: () => void;
+    loginTimeout?: number;
+    profileTimeout?: number;
+  } = {},
+): Promise<{ profile: Profile; expiresAt: number }> {
+  const auth = await callbackOperation<Auth>({
+    timeout: options.loginTimeout ?? 60000,
+    message:
+      "Facebook did not respond. Allow pop-ups for this site, close the old login window, and try again. If Facebook shows an app access error, check the Meta app’s allowed domain and access settings.",
+    signal: options.signal,
+    start: (finish) => sdk.login(finish, { scope: "public_profile" }),
+  });
+  if (auth?.status !== "connected" || !auth.authResponse?.userID)
+    throw Error(
+      "Facebook sign-in was cancelled or authorization was declined.",
+    );
+  options.onVerify?.();
+  const result = await callbackOperation<ApiResponse>({
+    timeout: options.profileTimeout ?? 12000,
+    message:
+      "Facebook sign-in returned, but the profile request timed out. Check browser privacy settings or a content blocker and try again.",
+    signal: options.signal,
+    start: (finish) => sdk.api("/me", "get", { fields: "id,name" }, finish),
+  });
+  if (result?.error?.code === 190)
+    throw Error("The Facebook session expired. Sign in again.");
+  if (result?.error?.code === 10 || result?.error?.code === 200)
+    throw Error(
+      "Facebook denied access to the public profile. Check the Meta app’s access settings and try again.",
+    );
+  const profile = verifyFacebookProfile(auth, result ?? {});
+  const expires = auth.authResponse.expiresIn;
+  return {
+    profile,
+    expiresAt: Date.now() + (expires && expires > 0 ? expires : 3600) * 1000,
+  };
+}
+
 export async function disconnectFacebook(sdk: SDK) {
-  return new Promise<void>((resolve, reject) =>
-    sdk.api("/me/permissions", "delete", {}, (response) => {
-      if (response.success) resolve();
-      else
-        reject(
-          Error(
-            "Facebook could not revoke access. You can remove GroupPilot in Facebook’s Apps and Websites settings.",
-          ),
-        );
-    }),
-  );
+  const response = await callbackOperation<ApiResponse>({
+    timeout: 12000,
+    message:
+      "Facebook did not confirm the disconnect. Try again or remove GroupPilot in Facebook’s Apps and Websites settings.",
+    start: (finish) => sdk.api("/me/permissions", "delete", {}, finish),
+  });
+  if (!response?.success)
+    throw Error(
+      "Facebook could not revoke access. You can remove GroupPilot in Facebook’s Apps and Websites settings.",
+    );
 }

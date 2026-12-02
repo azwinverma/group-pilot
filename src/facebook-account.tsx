@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Facebook, Plus } from "lucide-react";
 import { create } from "zustand";
 import { db } from "./data";
@@ -38,6 +38,9 @@ export function FacebookAccount() {
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<"popup" | "profile">();
+  const attempt = useRef<AbortController | null>(null);
+  useEffect(() => () => attempt.current?.abort(), []);
   const [adding, setAdding] = useState(false),
     [name, setName] = useState(""),
     [url, setUrl] = useState("");
@@ -73,12 +76,28 @@ export function FacebookAccount() {
     if (!sdk) return;
     setError("");
     setBusy(true);
-    void signInFacebook(sdk)
-      .then(setSession)
-      .catch((err) =>
-        setError(err instanceof Error ? err.message : "Facebook Login failed."),
-      )
-      .finally(() => setBusy(false));
+    const controller = new AbortController();
+    attempt.current = controller;
+    setPhase("popup");
+    void signInFacebook(sdk, {
+      signal: controller.signal,
+      onVerify: () => setPhase("profile"),
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) setSession(result);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted)
+          setError(
+            err instanceof Error ? err.message : "Facebook Login failed.",
+          );
+      })
+      .finally(() => {
+        if (attempt.current !== controller) return;
+        attempt.current = null;
+        setPhase(undefined);
+        setBusy(false);
+      });
   };
   const add = () =>
     void action(async () => {
@@ -144,6 +163,18 @@ export function FacebookAccount() {
             {error}
           </p>
         )}
+        {phase === "popup" && (
+          <p role="status">
+            Finish signing in in the Facebook pop-up. If it did not open, allow
+            pop-ups for this site and retry.
+          </p>
+        )}
+        {phase === "profile" && (
+          <p role="status">
+            Facebook returned an authorization response. Checking your public
+            profile.
+          </p>
+        )}
         <div className="actions">
           {session ? (
             <Button
@@ -169,10 +200,20 @@ export function FacebookAccount() {
             <Button disabled={!sdk || busy} onClick={login}>
               <Facebook size={16} />
               {busy
-                ? "Verifying Facebook account…"
+                ? phase === "popup"
+                  ? "Waiting for Facebook…"
+                  : "Verifying Facebook account…"
                 : loading
                   ? "Loading Facebook Login…"
                   : "Connect Facebook account"}
+            </Button>
+          )}
+          {phase && (
+            <Button
+              className="secondary"
+              onClick={() => attempt.current?.abort()}
+            >
+              Cancel sign-in
             </Button>
           )}
           {facebookConfigured && !sdk && error && (
