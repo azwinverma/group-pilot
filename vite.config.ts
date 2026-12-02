@@ -3,6 +3,9 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [tailwindcss()],
+  optimizeDeps: {
+    entries: ["index.html"],
+  },
   build: {
     rollupOptions: {
       onwarn(warning, warn) {
