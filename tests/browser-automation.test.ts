@@ -148,3 +148,24 @@ test("catalog parsing, scheduled campaigns, and immutable attachment snapshots",
   await controlBrowserRun(run, "resume");
   assert.equal((await db.browserRuns.get(run))?.status, "scheduled");
 });
+
+test("a different introduction cannot requeue the same Facebook post for the same group", async () => {
+  const ws = await createWorkspace(blankProfile(""));
+  const shareSource = "https://www.facebook.com/reel/98765/";
+  const group = "https://www.facebook.com/groups/12345/";
+  await launchBrowserRun(
+    ws,
+    { name: "First", text: "Original introduction", shareSource },
+    [group],
+    origin,
+  );
+  await assert.rejects(
+    launchBrowserRun(
+      ws,
+      { name: "Second", text: "Different introduction", shareSource },
+      [group],
+      origin,
+    ),
+    /same shared post/,
+  );
+});

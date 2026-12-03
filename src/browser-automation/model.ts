@@ -59,6 +59,7 @@ export interface Run {
   ws: string;
   name: string;
   text: string;
+  shareSource?: string;
   image?: string;
   images?: string[];
   sources?: string[];

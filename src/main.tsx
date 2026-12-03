@@ -1,3 +1,4 @@
+import { SharePost } from "./browser-automation/share-screen";
 import { ExtensionInstall } from "./extension-install";
 import {
   captureCompanionTransfer,
@@ -125,6 +126,7 @@ const nav = [
     "Create",
     [
       ["content", "Content Studio", FileText],
+      ["share-post", "Share Post", Send],
       ["ai", "Pilot AI", Sparkles],
       ["templates", "Templates", FolderOpen],
       ["media", "Media Library", Image],
@@ -753,6 +755,7 @@ function App() {
               ],
               ["calendar", <Calendar />],
               ["content", <ContentStudio />],
+              ["share-post", <SharePost />],
               ["ai", <Intelligence />],
               ["templates", <Templates />],
               ["media", <MediaLibrary />],

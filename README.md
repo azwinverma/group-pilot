@@ -152,3 +152,5 @@ npm run preview -- --host localhost --port 5188
 ```
 
 Run `npm run test:extension-first` in another terminal. See [implementation status](docs/IMPLEMENTATION-STATUS.md) for scope, integration boundaries and release tasks.
+
+Use **Create → Share Post** to prepare an existing Facebook post, reel, or video for selected groups. Paste the original URL, add an optional introduction, and launch or schedule a handoff. The campaign preserves the source URL and keeps its own execution history.

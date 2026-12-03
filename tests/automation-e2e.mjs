@@ -327,6 +327,29 @@ try {
     await app.getByLabel("Campaign name").inputValue(),
     "Interrupted browser campaign",
   );
+  await app.getByRole("link", { name: "Share Post", exact: true }).click();
+  await app.getByRole("heading", { name: "Share Post", exact: true }).waitFor();
+  await app.getByLabel("Campaign name").fill("Share existing post QA");
+  await app
+    .getByLabel("Facebook post, reel, or video URL", { exact: true })
+    .fill("https://m.facebook.com/reel/123456/?ref=share");
+  await app
+    .getByLabel("Introduction (optional)")
+    .fill("An update for our members.");
+  await app.getByRole("checkbox", { name: /gp-test-group/ }).check();
+  await button("Prepare sharing campaign").click();
+  await app.getByRole("heading", { name: "Share existing post QA" }).waitFor();
+  const original = app.getByRole("link", {
+    name: "Open original post",
+    exact: true,
+  });
+  assert.equal(
+    await original.getAttribute("href"),
+    "https://www.facebook.com/reel/123456/",
+  );
+  await app
+    .getByRole("link", { name: "Prepare and open Facebook", exact: true })
+    .waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Playwright sandbox and real dashboard automation passed, including image upload, duplicate protection, moderation, Facebook handoff, companion handshake, pause/resume/stop, browser draft recovery, and workspace backup/restore.",

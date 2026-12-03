@@ -1,3 +1,4 @@
+import { facebookShareSource } from "./share-source";
 import { db, id, now, record } from "../data";
 import {
   authorizeSandbox,
@@ -33,7 +34,10 @@ const signature = (text: string) =>
 
 export async function launchBrowserRun(
   ws: string,
-  input: Pick<Run, "name" | "text" | "image" | "images" | "scheduled" | "tags">,
+  input: Pick<
+    Run,
+    "name" | "text" | "image" | "images" | "scheduled" | "tags" | "shareSource"
+  >,
   urls: string[],
   origin: string,
 ) {
@@ -58,6 +62,11 @@ export async function launchBrowserRun(
     throw Error(
       "Launch live destinations and sandbox targets in separate campaigns.",
     );
+  const shareSource = input.shareSource
+    ? facebookShareSource(input.shareSource)
+    : undefined;
+  if (shareSource && destinations.some((item) => item.kind !== "facebook"))
+    throw Error("Choose saved Facebook groups for sharing.");
   if (!destinations.length || destinations.length > 50)
     throw Error("Choose between 1 and 50 destinations.");
   if (
@@ -95,9 +104,10 @@ export async function launchBrowserRun(
         .equals(ws)
         .filter(
           (run) =>
-            signature(run.text) === signature(text) &&
-            JSON.stringify(run.sources ?? runImages(run)) ===
-              JSON.stringify(sources),
+            (shareSource && run.shareSource === shareSource) ||
+            (signature(run.text) === signature(text) &&
+              JSON.stringify(run.sources ?? runImages(run)) ===
+                JSON.stringify(sources)),
         )
         .toArray();
       if (earlier.length) {
@@ -108,23 +118,24 @@ export async function launchBrowserRun(
         if (
           previous.some(
             (target) =>
-              [
-                "PUBLISHED",
-                "AWAITING_APPROVAL",
-                "AWAITING_USER_ACTION",
-                "QUEUED",
-                "VALIDATING",
-                "CONNECTING_BROWSER",
-                "CHECKING_AUTHORIZATION",
-                "PREPARING_CONTENT",
-                "PROCESSING",
-                "SUBMITTED",
-              ].includes(target.state) &&
+              (target.userReported ||
+                [
+                  "PUBLISHED",
+                  "AWAITING_APPROVAL",
+                  "AWAITING_USER_ACTION",
+                  "QUEUED",
+                  "VALIDATING",
+                  "CONNECTING_BROWSER",
+                  "CHECKING_AUTHORIZATION",
+                  "PREPARING_CONTENT",
+                  "PROCESSING",
+                  "SUBMITTED",
+                ].includes(target.state)) &&
               destinations.some((item) => item.url === target.url),
           )
         )
           throw Error(
-            "Identical content is already queued, ready, or recorded for a selected destination.",
+            "Identical content or the same shared post is already queued, ready, or recorded for a selected destination.",
           );
       }
       const snapshots = media.flatMap((asset) =>
@@ -138,6 +149,7 @@ export async function launchBrowserRun(
         ws,
         name,
         text,
+        shareSource,
         images: snapshots.map((asset) => asset.id),
         sources,
         created,

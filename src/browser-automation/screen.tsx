@@ -1,3 +1,4 @@
+import { facebookShareSource } from "./share-source";
 import { prepareHandoff } from "./handoff";
 import { useBrowserDraft } from "./draft";
 import { Component, useEffect, useState, type ReactNode } from "react";
@@ -173,7 +174,9 @@ export function BrowserAutomation() {
         .modify({ selected });
     });
   const [busy, setBusy] = useState(false);
-  const [runId, setRunId] = useState(""),
+  const [runId, setRunId] = useState(
+      () => new URLSearchParams(location.search).get("campaign") ?? "",
+    ),
     [stop, setStop] = useState(false),
     [clock, setClock] = useState(Date.now());
   const [extensionId, setExtensionId] = useState(
@@ -191,6 +194,14 @@ export function BrowserAutomation() {
     return () => clearInterval(timer);
   }, [companion, extensionId]);
   const run = runs.find((item) => item.id === runId) ?? runs[0];
+  let sourceLink = "";
+  if (run?.shareSource) {
+    try {
+      sourceLink = facebookShareSource(run.shareSource);
+    } catch {
+      /* Backups can contain invalid legacy URLs. */
+    }
+  }
   const targets = all.filter((target) => target.run === run?.id);
   const settled = targets.filter((target) => done(target.state)).length;
   const progress = targets.length
@@ -764,6 +775,18 @@ export function BrowserAutomation() {
               <div>
                 <Pill>{readable(run.status)}</Pill>
                 <h2>{run.name}</h2>
+                {sourceLink && (
+                  <p>
+                    Existing Facebook post ·{" "}
+                    <a
+                      href={sourceLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Open original post
+                    </a>
+                  </p>
+                )}
                 <small>
                   {targets.every((target) => target.kind === "sandbox")
                     ? "Sandbox execution"

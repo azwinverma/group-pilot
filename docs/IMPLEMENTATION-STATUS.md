@@ -8,6 +8,7 @@
 - Existing Facebook group URL import, text and image preparation, scheduling, per-group handoff, and user-reported publication.
 - Controlled sandbox with real browser interaction and verifiable submission and moderation receipts.
 - Public installation page and downloadable unpacked Manifest V3 package.
+- Dedicated Share Post workspace for existing Facebook posts, reels and videos, with optional introduction, group selection, scheduling, and per-group handoff records.
 
 ## Verification
 
@@ -15,7 +16,7 @@ Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. The Ch
 
 ## Remaining scope
 
-- Photos currently attach in the dashboard. Video ingestion and a separate existing-post sharing workspace remain open.
+- Photos currently attach in the dashboard. Video file ingestion remains open.
 - The current build retains the existing Vite and npm layout. WXT, pnpm workspaces, and Vitest migration remain open.
 - The public install page distributes an unpacked ZIP. Chrome Web Store submission, privacy disclosures and promotional package review remain open.
 - Live Facebook Groups use user-controlled handoff. A signed-in browser or Chrome extension does not grant Facebook Groups API publishing permissions. The sandbox verifies automated submissions separately.
